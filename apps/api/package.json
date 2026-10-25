@@ -1,0 +1,17 @@
+{
+  "name": "@pocketcode/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "echo 'no tests yet (Stage 3)'"
+  },
+  "dependencies": {
+    "@pocketcode/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "6.0.3"
+  }
+}
