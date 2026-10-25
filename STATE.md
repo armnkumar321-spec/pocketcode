@@ -1,9 +1,12 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-26 (session 1)_
+_Last updated: 2026-10-26 (end of session 1, WIP checkpoint)_
 
 ## Current stage
 
+**Stage 3: Backend + secure execution (in progress).** Execution runs on a dev-only Docker sandbox locally; Judge0 sign-off waits for a Linux VM (ADR 0002).
+
+Previous:
 **Stage 2: Local-first MVP. Done in emulation.** All Stage 2 features are built, and the e2e gate passes on all four profiles. The "Needs real-device check" list below is still open.
 Stage 1 is done (you reported the phone check as OK on 2026-10-25).
 
@@ -64,6 +67,30 @@ Stage 1 is done (you reported the phone check as OK on 2026-10-25).
 - E2E result of the last full run: **52/52 passed in 1.4 min** (2 workers, 2026-10-26).
 - Browser pane (in-app): migration of real Stage 1 data, the editor, the drawer, creating a file, undo across tabs, the desktop three-pane layout, and Hindi were all checked by hand.
 
+### Stage 3 (in progress): what exists so far
+
+- [x] ADR 0002: Judge0 can't run on this Mac (aarch64, cgroup v2). Execution uses a dev-only Docker sandbox provider locally; Judge0 sign-off happens on a Linux VM later. You chose this on 2026-10-26.
+- [x] `infra/docker/compose.yml`: Postgres 16 (127.0.0.1:54320) and Redis 7 (127.0.0.1:63790). Both containers are running, with volumes `pgdata` and `redisdata`.
+- [x] `packages/shared`:
+  - `api/*`: full-Zod request/response schemas for auth, users, projects/files and runs, plus the error shape. Exported as `@pocketcode/shared/api`.
+  - `jobs.ts`: queue names and the RunJob/RunResultJob types.
+  - `RUN_LIMITS`, `RUN_QUOTAS`, `RUN_POLL_MS`, and the Judge0 ids and time multipliers in the language registry.
+- [x] `apps/api` deps installed. `pnpm-workspace.yaml` `allowBuilds` covers esbuild and msgpackr-extract.
+- [x] DB: `src/db/schema.ts` covers users, sessions, auth_tokens, user_preferences, projects, files, languages, executions and audit_events. Migrations `drizzle/0000_extensions.sql` (citext) and `0001_init.sql` are **applied to the local DB**.
+- [x] Platform:
+  - `config.ts`: Zod env, and refuses an unsafe production config.
+  - `crypto.ts`, `errors.ts`: one error shape, mapping Zod validation and 429/413/415.
+  - `csrf.ts`: Origin check on mutations.
+  - `session.ts`: hashed-token sessions, sliding 30 days, httpOnly + SameSite=Lax cookie.
+  - `mailer.ts`: MemoryMailer for dev/test, ResendMailer.
+  - `audit.ts`, `redis.ts`, `db/client.ts`, `db/migrate.ts`.
+- [x] Modules (written, **not yet wired or tested**):
+  - `auth`: signup without enumeration, login with per-account throttle, logout, verify-email, forgot/reset (reset revokes all sessions), Argon2id, optional HIBP check.
+  - `users`: /me, /me/preferences.
+  - `projects`: projects + files CRUD, scoped by user_id, 404 for foreign rows, `baseVersion` compare-and-set returning 409 VERSION_CONFLICT, recursive soft delete.
+  - `execution`: /languages, POST /runs (guest via `X-Device-Id`, daily/hourly quotas, 1 concurrent run lock, BullMQ enqueue), GET /runs/:id with poll backoff, `resultsWorker.ts` (applies started/completed results, releases the lock, sweeps stale runs, 7-day purge).
+- **Not written yet:** `src/app.ts`, `src/main.ts`, `apps/exec-adapter` (worker plus Docker and Judge0 providers), `infra/judge0/`, API tests, web integration, golden and abuse suites.
+
 ## Decisions taken (Blueprint defaults unless noted)
 
 - **TypeScript 6.0.3**, not 7.x: typescript-eslint 8.72 supports `<6.1`.
@@ -78,6 +105,10 @@ Stage 1 is done (you reported the phone check as OK on 2026-10-25).
 - **Menus** are Radix dropdowns (keyboard and desktop friendly) with 44 px rows. Item actions run after the menu closes, so focus moves work.
 - **Swipe-to-delete is not built.** Delete goes through the ⋯ or long-press menu with an undo snackbar.
 - **TanStack Query is not used yet:** there is no server state until Stage 3.
+- **Stage 3:** the API module layout is `routes.ts` (Zod type provider) + `service.ts`/`repo.ts`.
+- **Runs:** source travels only in the job payload (Redis), never stored with the run.
+- **Results:** the exec-adapter has queue access only. Results come back over the `run-results` queue to a results worker in the API process (Blueprint §5/§19).
+- **Signup:** returns 202 for new and existing emails alike. The client then calls login.
 - **Local e2e runs use 2 workers.** With 4 workers, runs timed out under heavy machine load (a crash-looping Homebrew `mysqld`, Zoom and the desktop app). CI uses defaults.
 
 ## Known bugs / limitations
@@ -110,12 +141,31 @@ Stage 1 is done (you reported the phone check as OK on 2026-10-25).
 
 ## In progress
 
-- Nothing. Stage 2 is committed.
+- Stage 3, step "API skeleton + modules": the modules are written, and `app.ts`/`main.ts` are next. Lint, typecheck and unit tests are all green at this checkpoint (10 shared + 41 web; the API has no tests yet, so it runs with `--passWithNoTests`).
 
 ## Next 5 steps
 
-1. Real-device pass on the Stage 2 items (list item 12 and up), using `adb reverse` for Android and a tunnel for iOS.
-2. Stage 3: Fastify skeleton in `apps/api` (platform module: config, errors, health/ready, rate limit), Drizzle schema plus migrations, local Docker Compose (Postgres 16, Redis, Judge0).
-3. Stage 3: auth module (signup, login, verify, reset, sessions with Argon2id, CSRF via SameSite=Lax + JSON-only + Origin check), OpenAPI from Zod, IDOR tests.
-4. Stage 3: execution module (`/runs`, BullMQ, `ExecutionProvider` + Judge0 adapter, limits and quotas, polling with backoff), then replace `mockRun` with a TanStack Query client.
-5. Stage 3: golden suite per language plus abuse tests; RunConsole compile errors tappable (jump to line).
+1. **`apps/api/src/app.ts`** `buildApp(deps)`:
+   - Fastify with the Zod validator/serializer compilers, and `removeContentTypeParser('text/plain')` so only JSON is accepted.
+   - Plugins: `@fastify/cookie`, `@fastify/helmet`, `@fastify/rate-limit` (Redis store, `global: false`, plus per-route config).
+   - `registerErrorHandling`, `registerCsrfGuard(config.APP_ORIGINS)`, `registerSessions`.
+   - `@fastify/swagger` with `jsonSchemaTransform`, and swagger-ui at `/api/v1/docs` outside production.
+   - Register auth/users/projects/execution routes under the `/api/v1` prefix, plus `GET /health` and `/ready` (DB + Redis ping).
+   - **`src/main.ts`:** loadConfig, createDb/createRedis, run `syncLanguages`, the BullMQ `Queue<RunJob>(QUEUES.runs, { connection, prefix })`, `startResultsWorker` and a 60 s `sweepRuns` interval, then listen. Add `src/scripts/openapi.ts` to dump `docs/openapi.json`.
+2. **API tests:** Vitest with Testcontainers (Postgres + Redis) in globalSetup, running migrations. Cover:
+   - the auth flows, with tokens read from the MemoryMailer
+   - CSRF rejections (missing or foreign Origin, non-JSON bodies)
+   - rate limits
+   - **IDOR tests for every owner-scoped endpoint** (a second user gets 404)
+   - version conflict, quotas and the concurrent-run lock
+3. **`apps/exec-adapter`:**
+   - The `ExecutionProvider` interface `{ name, run(req), health() }`.
+   - `DockerSandboxProvider`: compile in one container, run in a fresh one with `--network none`, `--read-only`, tmpfs, `--memory=--memory-swap 256m`, `--pids-limit 64`, `--cpus 1`, `--cap-drop ALL`, `no-new-privileges` and `--user 65534`. Inside: `ulimit -t`, a wall kill via `docker kill`, a 1 MB output kill, and a `__PC_EXIT__ code peak oom_kill` stderr marker. Images: gcc:14, eclipse-temurin:21-jdk, python:3.12-slim, node:24-slim. Refuse it in production.
+   - `Judge0Provider` plus a fake-Judge0 contract test, and the BullMQ worker (posts `started`/`completed` to `run-results`; `internal_error` on the final failed attempt).
+   - `infra/judge0/` compose, a hardened conf and VM steps.
+4. **Web:**
+   - A `/api` proxy in Vite, TanStack Query and an API client.
+   - Auth screens (login, signup, verify, forgot, reset) as lazy routes, plus an Account section in Settings.
+   - Replace `mockRun` in `runCurrent` with POST /runs + polling (guest `X-Device-Id` from Dexie meta).
+   - Tappable compile errors (`file:line[:col]` and Python `line N`) that jump to the line.
+5. **Golden + abuse suites** per language through the Docker provider: hello, stdin echo, CE, RE, TLE, MLE, output limit, fork bomb, infinite output, memory bomb, sleep forever, network attempt, FS write outside the sandbox. Add a p50/p95 timing script (target p95 < 8 s). Then the full gate, STATE/HANDOFF updates and a commit.

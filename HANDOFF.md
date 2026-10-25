@@ -12,6 +12,15 @@ pnpm build                         # production build + shell bundle budget chec
 pnpm e2e                           # Playwright: iPhone SE, Pixel 7, iPad, desktop (builds + previews on :4173)
 ```
 
+Backend (Stage 3, work in progress):
+
+```bash
+docker compose -f infra/docker/compose.yml up -d   # Postgres :54320, Redis :63790 (Docker Desktop must be running)
+pnpm --filter @pocketcode/api db:migrate           # apply drizzle/ migrations
+pnpm --filter @pocketcode/api db:generate          # after editing src/db/schema.ts
+pnpm --filter @pocketcode/api dev                  # once src/main.ts exists (next step in STATE.md)
+```
+
 First-time e2e setup: `pnpm --filter @pocketcode/web exec playwright install chromium webkit`.
 
 **On a real phone (Wi-Fi):** run `pnpm dev`, then open `http://<your-mac-LAN-IP>:5173`.
@@ -25,7 +34,23 @@ Icons: `node apps/web/scripts/gen-icons.mjs` regenerates the PNGs from `public/i
 
 ## Environment variables
 
-None yet (Stages 1–2 are client-only). Backend env vars arrive in Stage 3. Add them to `.env.example`, and never commit `.env`.
+Backend (`apps/api`): all are optional in dev and validated in `src/platform/config.ts`, which also refuses unsafe production values. Copy `apps/api/.env.example` to `.env`, and never commit `.env`.
+
+| Var                           | Default (dev)                                                 | Notes                                     |
+| ----------------------------- | ------------------------------------------------------------- | ----------------------------------------- |
+| `DATABASE_URL`                | `postgres://pocketcode:pocketcode@127.0.0.1:54320/pocketcode` | compose Postgres                          |
+| `REDIS_URL`                   | `redis://127.0.0.1:63790`                                     | compose Redis                             |
+| `APP_ORIGINS`                 | `http://localhost:5173,http://localhost:4173`                 | CSRF Origin allow-list                    |
+| `PUBLIC_APP_URL`              | `http://localhost:5173`                                       | links in emails                           |
+| `COOKIE_SECURE`               | `false` (true in production)                                  |                                           |
+| `SESSION_TTL_DAYS`            | `30`                                                          | sliding                                   |
+| `IP_HASH_SALT`                | dev salt                                                      | **required** in production                |
+| `RESEND_API_KEY`, `MAIL_FROM` | unset → in-memory mailer that prints links                    | required in production                    |
+| `HIBP_ENABLED`                | `false`                                                       | breached-password check                   |
+| `QUEUE_PREFIX`                | `pc`                                                          | BullMQ key prefix                         |
+| `RESULTS_WORKER`              | `true`                                                        | run the results worker in the API process |
+
+The exec-adapter's vars (`EXECUTION_PROVIDER=docker|judge0`, `JUDGE0_URL`, `JUDGE0_AUTH_TOKEN`, concurrency) arrive with it, per ADR 0002.
 
 ## File map
 
@@ -56,7 +81,13 @@ None yet (Stages 1–2 are client-only). Backend env vars arrive in Stage 3. Add
 | `apps/web/tests/e2e/`                                                                   | `helpers.ts`, `editor.spec.ts`, `projects.spec.ts`, `shell.spec.ts` (axe, overflow, settings, offline)        |
 | `apps/api`, `apps/exec-adapter`                                                         | Placeholders for Stage 3                                                                                      |
 
+Stage 3 files: `apps/api/src/{platform,db,modules}/`, `apps/api/drizzle/`, `packages/shared/src/api/`, `packages/shared/src/jobs.ts`, `infra/docker/compose.yml`.
+
 ## Gotchas
+
+- **Docker Desktop must be running** for Postgres and Redis (`open -a Docker`). Judge0 cannot run on this Mac (ADR 0002).
+- **pnpm 12 blocks install scripts.** Allowed ones are listed under `allowBuilds` in `pnpm-workspace.yaml`. Add a package there only if it really needs its script.
+- **Drizzle uses `casing: 'snake_case'`** in both `drizzle.config.ts` and `db/client.ts`. Keep them in sync, or column names break.
 
 - **CodeMirror stays out of the shell bundle.** Import `@codemirror/*` only under `features/editor/` and `features/console/runCurrent.ts`. Shell code that needs the editor goes through `lib/flushRegistry.ts`. `pnpm build` fails above 200 KB gz (it was 187 KiB at the end of Stage 2).
 - **Use `zod/mini` in `packages/shared`.** Full `zod` adds about 20 KB gz to the shell.

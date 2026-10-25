@@ -9,3 +9,27 @@ export const MAX_STDIN_BYTES = 1024 * 1024;
 
 /** Working rule 2: autosave debounce. */
 export const AUTOSAVE_DEBOUNCE_MS = 500;
+
+/** Blueprint §10 execution limits (defaults; per-language multipliers apply to CPU time). */
+export const RUN_LIMITS = {
+  compileMs: 10_000,
+  cpuMs: 2_000,
+  wallMs: 5_000,
+  memoryKb: 256 * 1024,
+  processes: 64,
+  /** Bytes of stdout/stderr returned to the client. */
+  outputReturnBytes: 64 * 1024,
+  /** The run is killed once it writes this much. */
+  outputKillBytes: 1024 * 1024,
+} as const;
+
+/** Blueprint §10 quotas. */
+export const RUN_QUOTAS = {
+  userPerDay: 300,
+  guestPerDay: 50,
+  guestPerHour: 10,
+  concurrentPerUser: 1,
+} as const;
+
+/** Polling with backoff (Blueprint §9): 500 ms → 1 s → 2 s. */
+export const RUN_POLL_MS = [500, 1000, 2000] as const;

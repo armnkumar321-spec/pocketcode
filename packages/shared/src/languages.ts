@@ -14,11 +14,17 @@ export interface LanguageInfo {
   editorMode: EditorMode;
   /** Starter code for a new file. */
   template: string;
+  /** Judge0 CE language id (pinned in infra/judge0). */
+  judge0Id: number;
+  /** Blueprint §8: Java/Python get a time multiplier on CPU limits. */
+  timeMultiplier: number;
 }
 
 export const LANGUAGES: readonly LanguageInfo[] = [
   {
     id: 'cpp17',
+    judge0Id: 54,
+    timeMultiplier: 1,
     displayName: 'C++17',
     fileExt: 'cpp',
     editorMode: 'cpp',
@@ -27,6 +33,8 @@ export const LANGUAGES: readonly LanguageInfo[] = [
   },
   {
     id: 'c',
+    judge0Id: 50,
+    timeMultiplier: 1,
     displayName: 'C',
     fileExt: 'c',
     editorMode: 'cpp',
@@ -35,6 +43,8 @@ export const LANGUAGES: readonly LanguageInfo[] = [
   },
   {
     id: 'java',
+    judge0Id: 62,
+    timeMultiplier: 2,
     displayName: 'Java',
     fileExt: 'java',
     editorMode: 'java',
@@ -43,6 +53,8 @@ export const LANGUAGES: readonly LanguageInfo[] = [
   },
   {
     id: 'python3',
+    judge0Id: 71,
+    timeMultiplier: 2,
     displayName: 'Python 3',
     fileExt: 'py',
     editorMode: 'python',
@@ -50,6 +62,8 @@ export const LANGUAGES: readonly LanguageInfo[] = [
   },
   {
     id: 'javascript',
+    judge0Id: 63,
+    timeMultiplier: 1.5,
     displayName: 'JavaScript',
     fileExt: 'js',
     editorMode: 'javascript',
@@ -58,6 +72,8 @@ export const LANGUAGES: readonly LanguageInfo[] = [
   },
   {
     id: 'typescript',
+    judge0Id: 74,
+    timeMultiplier: 1.5,
     displayName: 'TypeScript',
     fileExt: 'ts',
     editorMode: 'typescript',

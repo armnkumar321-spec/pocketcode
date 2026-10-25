@@ -1,3 +1,12 @@
 packages:
   - apps/*
   - packages/*
+
+# Install scripts are opt-in (pnpm blocks them by default).
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: true
+  # Pulled in by testcontainers' SSH transport, which we do not use.
+  cpu-features: false
+  ssh2: false
+  protobufjs: false

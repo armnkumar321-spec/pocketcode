@@ -1,0 +1,37 @@
+# Local development services (Blueprint §19: local = Docker Compose).
+# Judge0 is not here: it needs an x86 cgroup-v1 Linux host (ADR 0002, see infra/judge0/).
+name: pocketcode
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pocketcode
+      POSTGRES_PASSWORD: pocketcode
+      POSTGRES_DB: pocketcode
+    ports:
+      - '127.0.0.1:54320:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pocketcode']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '127.0.0.1:63790:6379'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
+  redisdata:
