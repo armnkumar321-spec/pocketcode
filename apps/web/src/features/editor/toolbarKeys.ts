@@ -9,13 +9,9 @@ import {
 } from '@codemirror/commands';
 import { indentUnit } from '@codemirror/language';
 import type { EditorView } from '@codemirror/view';
+import { TOOLBAR_KEY_META, type ToolbarKeyMeta } from './toolbarKeyMeta';
 
-export interface ToolbarKey {
-  id: string;
-  label: string;
-  ariaLabel: string;
-  /** Repeats while held (arrow keys). */
-  repeat?: boolean;
+export interface ToolbarKey extends ToolbarKeyMeta {
   run: (view: EditorView) => boolean;
 }
 
@@ -34,46 +30,29 @@ export function insertSymbol(view: EditorView, text: string): boolean {
   return true;
 }
 
-/** Tab inserts one indent unit of spaces (the editor's indent setting), never a raw tab. */
+/** Tab inserts one indent unit of spaces (the editor's tab-size setting), never a raw tab. */
 export function insertIndent(view: EditorView): boolean {
   return insertSymbol(view, view.state.facet(indentUnit));
 }
 
-const symbol = (text: string, ariaLabel: string): ToolbarKey => ({
-  id: text,
-  label: text,
-  ariaLabel,
-  run: (view) => insertSymbol(view, text),
-});
+const COMMANDS: Record<string, (view: EditorView) => boolean> = {
+  tab: insertIndent,
+  left: cursorCharLeft,
+  right: cursorCharRight,
+  up: cursorLineUp,
+  down: cursorLineDown,
+  undo,
+  redo,
+};
 
-export const DEFAULT_TOOLBAR_KEYS: readonly ToolbarKey[] = [
-  { id: 'tab', label: 'Tab', ariaLabel: 'Insert indent', run: insertIndent },
-  symbol('(', 'Open parenthesis'),
-  symbol(')', 'Close parenthesis'),
-  symbol('{', 'Open brace'),
-  symbol('}', 'Close brace'),
-  symbol('[', 'Open bracket'),
-  symbol(']', 'Close bracket'),
-  symbol(';', 'Semicolon'),
-  symbol('<', 'Less than'),
-  symbol('>', 'Greater than'),
-  symbol('=', 'Equals'),
-  symbol('"', 'Double quote'),
-  symbol("'", 'Single quote'),
-  symbol('&', 'Ampersand'),
-  symbol('|', 'Pipe'),
-  symbol('!', 'Exclamation mark'),
-  symbol('+', 'Plus'),
-  symbol('-', 'Minus'),
-  symbol('*', 'Asterisk'),
-  symbol('/', 'Slash'),
-  symbol('%', 'Percent'),
-  symbol('_', 'Underscore'),
-  symbol(':', 'Colon'),
-  { id: 'left', label: '←', ariaLabel: 'Move cursor left', repeat: true, run: cursorCharLeft },
-  { id: 'right', label: '→', ariaLabel: 'Move cursor right', repeat: true, run: cursorCharRight },
-  { id: 'up', label: '↑', ariaLabel: 'Move cursor up', repeat: true, run: cursorLineUp },
-  { id: 'down', label: '↓', ariaLabel: 'Move cursor down', repeat: true, run: cursorLineDown },
-  { id: 'undo', label: '↶', ariaLabel: 'Undo', run: undo },
-  { id: 'redo', label: '↷', ariaLabel: 'Redo', run: redo },
-];
+export const DEFAULT_TOOLBAR_KEYS: readonly ToolbarKey[] = TOOLBAR_KEY_META.map((meta) => ({
+  ...meta,
+  run: COMMANDS[meta.id] ?? ((view: EditorView) => insertSymbol(view, meta.label)),
+}));
+
+/** The keys to show for a saved preference (null = all, in default order; unknown ids ignored). */
+export function toolbarKeysFor(ids: readonly string[] | null): readonly ToolbarKey[] {
+  if (!ids) return DEFAULT_TOOLBAR_KEYS;
+  const byId = new Map(DEFAULT_TOOLBAR_KEYS.map((k) => [k.id, k]));
+  return ids.map((id) => byId.get(id)).filter((k): k is ToolbarKey => !!k);
+}

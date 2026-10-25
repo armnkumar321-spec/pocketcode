@@ -1,19 +1,10 @@
-import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PocketDB } from './db';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFilesRepo } from './filesRepo';
 import { createJournal } from './journal';
+import { createProjectsRepo } from './projectsRepo';
+import { freshDb } from './testDb';
 
-let db: PocketDB;
-let n = 0;
-
-beforeEach(() => {
-  localStorage.clear();
-  db = new PocketDB(`journal-test-${n++}`);
-});
-afterEach(async () => {
-  await db.delete();
-});
+beforeEach(() => localStorage.clear());
 
 describe('journal', () => {
   it('writes, lists and settles entries', () => {
@@ -41,19 +32,29 @@ describe('journal', () => {
 
 describe('filesRepo.recoverFromJournal', () => {
   it('applies entries newer than the stored file and drops stale ones', async () => {
+    const db = freshDb();
+    const projects = createProjectsRepo(db);
     const repo = createFilesRepo(db);
     const journal = createJournal(localStorage);
-    const cpp = await repo.openScratch('cpp17');
-    const py = await repo.openScratch('python3');
+    const created = await projects.create({ name: 'P', languageId: 'cpp17' });
+    if (!created.ok) throw new Error(created.error);
+    const cpp = created.value.file;
+    const py = await repo.createFile(cpp.projectId, null, 'b.py', 'print(1)');
+    if (!py.ok) throw new Error(py.error);
 
     journal.write({ fileId: cpp.id, content: 'newer', cursor: 3, at: cpp.updatedAt + 10 });
-    journal.write({ fileId: py.id, content: 'older', cursor: 0, at: py.updatedAt - 10 });
+    journal.write({
+      fileId: py.value.id,
+      content: 'older',
+      cursor: 0,
+      at: py.value.updatedAt - 10,
+    });
     journal.write({ fileId: 'deleted-file', content: 'orphan', cursor: 0, at: Date.now() });
 
     await expect(repo.recoverFromJournal(journal)).resolves.toBe(1);
     expect((await repo.get(cpp.id))?.content).toBe('newer');
     expect((await repo.get(cpp.id))?.cursor).toBe(3);
-    expect((await repo.get(py.id))?.content).toBe(py.content);
+    expect((await repo.get(py.value.id))?.content).toBe('print(1)');
     expect(journal.entries()).toEqual([]);
   });
 });

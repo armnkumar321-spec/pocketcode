@@ -5,6 +5,8 @@ const PORT = 4173;
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  // Four browser profiles at once starve a laptop that is doing other work; CI machines are idle.
+  workers: process.env.CI ? undefined : 2,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
@@ -12,14 +14,22 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
   },
-  // Stage 1 profiles. Stage 2 adds iPad and desktop.
+  // Stage 2 gate: iPhone SE (320 px, WebKit), Pixel 7 (Chromium), iPad (WebKit), desktop.
   projects: [
-    { name: 'pixel-7', use: { ...devices['Pixel 7'] } },
     { name: 'iphone-se', use: { ...devices['iPhone SE'] } },
+    { name: 'pixel-7', use: { ...devices['Pixel 7'] } },
+    { name: 'ipad', use: { ...devices['iPad (gen 7)'] } },
+    {
+      name: 'desktop',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+    },
   ],
+  // The production build, so the service worker and offline shell are real.
   webServer: {
-    command: `pnpm exec vite --port ${PORT} --strictPort`,
+    command: `pnpm exec vite build && pnpm exec vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse: a leftover preview server would serve a stale build.
+    reuseExistingServer: false,
+    timeout: 120_000,
   },
 });

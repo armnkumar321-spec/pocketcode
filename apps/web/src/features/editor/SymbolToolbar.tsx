@@ -23,17 +23,18 @@ interface Press {
  * that scrolls the row (which ends in `pointercancel`) does not insert anything.
  */
 export function SymbolToolbar({
-  view,
+  getView,
   keys = DEFAULT_TOOLBAR_KEYS,
 }: {
-  view: EditorView | null;
+  /** Read at press time, so the toolbar never holds a stale view. */
+  getView: () => EditorView | null;
   keys?: readonly ToolbarKey[];
 }) {
   const press = useRef<Press | null>(null);
 
   const fire = (key: ToolbarKey) => {
-    if (!view) return;
-    key.run(view);
+    const view = getView();
+    if (view) key.run(view);
   };
 
   const endPress = () => {

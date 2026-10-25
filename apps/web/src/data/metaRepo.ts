@@ -1,21 +1,24 @@
-import { isLanguageId, type LanguageId } from '@pocketcode/shared';
 import { db as defaultDb, type PocketDB } from './db';
+
+export interface LastOpened {
+  projectId: string;
+  fileId: string | null;
+}
+
+function isLastOpened(v: unknown): v is LastOpened {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o.projectId === 'string' && (o.fileId === null || typeof o.fileId === 'string');
+}
 
 export function createMetaRepo(db: PocketDB = defaultDb) {
   return {
-    async getLastLanguage(): Promise<LanguageId | null> {
-      const row = await db.meta.get('lastLanguage');
-      return isLanguageId(row?.value) ? row.value : null;
+    async getLastOpened(): Promise<LastOpened | null> {
+      const v = (await db.meta.get('lastOpened'))?.value;
+      return isLastOpened(v) ? v : null;
     },
-    async setLastLanguage(languageId: LanguageId): Promise<void> {
-      await db.meta.put({ key: 'lastLanguage', value: languageId });
-    },
-    async getWordWrap(): Promise<boolean | null> {
-      const row = await db.meta.get('wordWrap');
-      return typeof row?.value === 'boolean' ? row.value : null;
-    },
-    async setWordWrap(wordWrap: boolean): Promise<void> {
-      await db.meta.put({ key: 'wordWrap', value: wordWrap });
+    async setLastOpened(value: LastOpened): Promise<void> {
+      await db.meta.put({ key: 'lastOpened', value });
     },
   };
 }

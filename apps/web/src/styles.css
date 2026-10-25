@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 
-/* Design tokens (Stage 2 expands these into a full set + theme switcher). */
+/*
+ * Design tokens. Colours switch on html[data-theme] (light | dark), which public/theme-boot.js
+ * sets before first paint and lib/theme.ts keeps in sync with the user's preference.
+ */
 :root {
   color-scheme: light;
   --pc-bg: #f8fafc;
@@ -8,7 +11,7 @@
   --pc-surface-2: #f1f5f9;
   --pc-border: #e2e8f0;
   --pc-text: #0f172a;
-  --pc-muted: #64748b;
+  --pc-muted: #475569;
   --pc-accent: #0369a1;
   --pc-accent-fg: #ffffff;
   --pc-danger: #b91c1c;
@@ -27,32 +30,30 @@
   --pc-syn-op: #be185d;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --pc-bg: #0b1120;
-    --pc-surface: #0f172a;
-    --pc-surface-2: #1e293b;
-    --pc-border: #334155;
-    --pc-text: #e2e8f0;
-    --pc-muted: #94a3b8;
-    --pc-accent: #38bdf8;
-    --pc-accent-fg: #0b1120;
-    --pc-danger: #f87171;
-    --pc-ok: #4ade80;
-    --pc-active-line: #1e293b80;
-    --pc-selection: #075985;
-    --pc-match: #854d0e;
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --pc-bg: #0b1120;
+  --pc-surface: #0f172a;
+  --pc-surface-2: #1e293b;
+  --pc-border: #334155;
+  --pc-text: #e2e8f0;
+  --pc-muted: #94a3b8;
+  --pc-accent: #38bdf8;
+  --pc-accent-fg: #0b1120;
+  --pc-danger: #f87171;
+  --pc-ok: #4ade80;
+  --pc-active-line: #1e293b80;
+  --pc-selection: #075985;
+  --pc-match: #854d0e;
 
-    --pc-syn-keyword: #c4b5fd;
-    --pc-syn-string: #86efac;
-    --pc-syn-number: #fdba74;
-    --pc-syn-comment: #94a3b8;
-    --pc-syn-type: #7dd3fc;
-    --pc-syn-fn: #93c5fd;
-    --pc-syn-meta: #fcd34d;
-    --pc-syn-op: #f9a8d4;
-  }
+  --pc-syn-keyword: #c4b5fd;
+  --pc-syn-string: #86efac;
+  --pc-syn-number: #fdba74;
+  --pc-syn-comment: #94a3b8;
+  --pc-syn-type: #7dd3fc;
+  --pc-syn-fn: #93c5fd;
+  --pc-syn-meta: #fcd34d;
+  --pc-syn-op: #f9a8d4;
 }
 
 @theme inline {
@@ -67,6 +68,14 @@
   --color-danger: var(--pc-danger);
   --color-ok: var(--pc-ok);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --radius-sheet: 1rem;
+}
+
+/* Layers, lowest first. Sheets and menus portal to <body> above the shell. */
+:root {
+  --z-pane: 10;
+  --z-nav: 20;
+  --z-toast: 60;
 }
 
 html,
@@ -119,6 +128,19 @@ body {
 }
 html[data-keyboard='open'] .safe-bottom {
   padding-bottom: 0;
+}
+
+/* The bottom nav would ride on top of the keyboard; nobody navigates while typing. */
+html[data-keyboard='open'] .bottom-nav {
+  display: none;
+}
+
+/* Folding gutter is desktop-only; phones fold from the editor menu (Blueprint §11). */
+@media (max-width: 599px) {
+  /* CodeMirror's base theme uses `.ͼ1 .cm-gutter { display: flex !important }`; out-specify it. */
+  .cm-editor .cm-gutters .cm-foldGutter {
+    display: none !important;
+  }
 }
 
 .no-scrollbar {

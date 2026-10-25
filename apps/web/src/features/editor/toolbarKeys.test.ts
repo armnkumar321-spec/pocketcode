@@ -3,7 +3,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { EditorSelection, EditorState, Transaction, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { baseExtensions } from './cm-extensions/setup';
-import { DEFAULT_TOOLBAR_KEYS, insertIndent, insertSymbol } from './toolbarKeys';
+import { DEFAULT_TOOLBAR_KEYS, insertIndent, insertSymbol, toolbarKeysFor } from './toolbarKeys';
 
 /** Minimal stand-in for EditorView: enough for state-level commands, no DOM layout. */
 function fakeView(doc: string, cursor = doc.length) {
@@ -11,7 +11,10 @@ function fakeView(doc: string, cursor = doc.length) {
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [
-      baseExtensions({ wordWrap: true, ariaLabel: 'test', onDocChange: () => {} }),
+      baseExtensions(
+        { wordWrap: true, tabSize: 4, fontSize: 16, lineHeight: 1.5, ariaLabel: 'test' },
+        () => {},
+      ),
       cpp(),
     ],
   });
@@ -84,5 +87,10 @@ describe('toolbar keys', () => {
     expect(view.state.doc.toString()).toBe('x');
     key('redo').run(view);
     expect(view.state.doc.toString()).toBe('x+');
+  });
+
+  it('filters keys by saved ids and ignores unknown ones', () => {
+    expect(toolbarKeysFor(null)).toBe(DEFAULT_TOOLBAR_KEYS);
+    expect(toolbarKeysFor(['undo', 'nope', '(']).map((k) => k.id)).toEqual(['undo', '(']);
   });
 });

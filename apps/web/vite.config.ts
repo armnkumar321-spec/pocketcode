@@ -2,16 +2,21 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       // Never reload silently: a waiting worker must not cost anyone a buffer (Blueprint §14).
       registerType: 'prompt',
-      injectRegister: 'auto',
-      includeAssets: ['icon.svg'],
+      // Registered from features/pwa/UpdatePrompt.tsx so the update prompt can drive it.
+      injectRegister: false,
+      includeAssets: ['icon.svg', 'theme-boot.js'],
       manifest: {
         name: 'PocketCode',
         short_name: 'PocketCode',

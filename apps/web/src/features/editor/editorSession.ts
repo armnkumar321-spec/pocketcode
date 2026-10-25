@@ -1,15 +1,31 @@
-import type { EditorView } from '@codemirror/view';
+import type { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { getLanguage } from '@pocketcode/shared';
 import { useUiStore } from '../../app/uiStore';
 import type { FileRecord } from '../../data/db';
 import { filesRepo as defaultFilesRepo, type FilesRepo } from '../../data/filesRepo';
 import { journal as defaultJournal, type Journal } from '../../data/journal';
 import { createAutosaver } from './autosave';
+import { loadLanguage } from './cm-extensions/languages';
+import {
+  configEffects,
+  createEditorState,
+  languageCompartment,
+  type EditorConfig,
+} from './cm-extensions/setup';
 
 class SaveRefusedError extends Error {}
 
+/** Tabs whose EditorState (undo history, selection) is kept in memory. */
+const STATE_CACHE_LIMIT = 8;
+
+export type SessionConfig = Omit<EditorConfig, 'ariaLabel'> & {
+  label: (fileName: string) => string;
+};
+
 /**
- * The live editor view, the file it shows, and the autosaver that writes one to the other.
- * Kept outside React so saving never depends on render timing.
+ * The single live EditorView, the file it shows, and the autosaver that writes one to the other.
+ * Kept outside React so saving never depends on render timing (Blueprint §6 EditorHost).
  */
 export function createEditorSession(
   filesRepo: FilesRepo = defaultFilesRepo,
@@ -17,6 +33,15 @@ export function createEditorSession(
 ) {
   let view: EditorView | null = null;
   let file: FileRecord | null = null;
+  let config: SessionConfig = {
+    wordWrap: true,
+    tabSize: 4,
+    fontSize: 16,
+    lineHeight: 1.55,
+    label: (name) => name,
+  };
+  const cache = new Map<string, { state: EditorState; scrollTop: number }>();
+  let chain: Promise<unknown> = Promise.resolve();
 
   const autosaver = createAutosaver(
     async () => {
@@ -31,8 +56,8 @@ export function createEditorSession(
       );
       if (res.ok) journal.settle(fileId, startedAt);
       else {
-        if (res.reason === 'too_large') useUiStore.getState().setSaveStatus('too_large');
-        throw new SaveRefusedError(res.reason);
+        if (res.error === 'too_large') useUiStore.getState().setSaveStatus('too_large');
+        throw new SaveRefusedError(res.error);
       }
     },
     (status) => {
@@ -41,37 +66,151 @@ export function createEditorSession(
       useUiStore.getState().setSaveStatus(status);
     },
   );
+  const onDocChange = () => autosaver.schedule();
+
+  const editorConfig = (f: FileRecord): EditorConfig => ({
+    ...config,
+    ariaLabel: config.label(f.name),
+  });
+
+  /** Remembers the outgoing tab's state in memory and its cursor/scroll on disk. */
+  const stash = () => {
+    if (!view || !file) return;
+    const scrollTop = view.scrollDOM.scrollTop;
+    cache.delete(file.id);
+    cache.set(file.id, { state: view.state, scrollTop });
+    while (cache.size > STATE_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    void filesRepo.saveViewState(file.id, view.state.selection.main.head, scrollTop);
+  };
+
+  const applyLanguage = (v: EditorView, f: FileRecord) => {
+    if (!f.languageId) {
+      v.dispatch({ effects: languageCompartment.reconfigure([]) });
+      return;
+    }
+    const fileId = f.id;
+    loadLanguage(getLanguage(f.languageId).editorMode)
+      .then((ext) => {
+        if (view === v && file?.id === fileId)
+          v.dispatch({ effects: languageCompartment.reconfigure(ext) });
+      })
+      .catch(() => {
+        // Highlighting is optional; editing keeps working as plain text.
+      });
+  };
+
+  const doShow = async (fileId: string): Promise<FileRecord | null> => {
+    if (!view) return null;
+    if (file?.id === fileId) return file;
+    await autosaver.flush();
+    stash();
+    const next = await filesRepo.get(fileId);
+    const v = view;
+    if (!v) return null;
+    if (!next) {
+      file = null;
+      return null;
+    }
+    const cached = cache.get(fileId);
+    file = next;
+    useUiStore.getState().setSaveStatus('idle');
+    v.setState(
+      cached?.state ??
+        createEditorState({
+          doc: next.content,
+          cursor: next.cursor,
+          config: editorConfig(next),
+          onDocChange,
+        }),
+    );
+    v.dispatch({ effects: configEffects(editorConfig(next)) });
+    applyLanguage(v, next);
+    const scrollTop = cached?.scrollTop ?? next.scrollTop;
+    if (scrollTop > 0) requestAnimationFrame(() => (v.scrollDOM.scrollTop = scrollTop));
+    else
+      v.dispatch({
+        effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'center' }),
+      });
+    return next;
+  };
 
   return {
     autosaver,
-    /**
-     * Synchronously journal unsaved text, then start the async save. Called when the page is
-     * being hidden or unloaded, where the IndexedDB write alone may not commit.
-     */
-    flushForHide(): Promise<void> {
-      if (autosaver.hasPending() && view && file) {
-        journal.write({
-          fileId: file.id,
-          content: view.state.doc.toString(),
-          cursor: view.state.selection.main.head,
-          at: Date.now(),
-        });
-      }
-      return autosaver.flush();
-    },
     get view() {
       return view;
-    },
-    set view(v: EditorView | null) {
-      view = v;
     },
     get file() {
       return file;
     },
-    set file(f: FileRecord | null) {
-      file = f;
+
+    attach(v: EditorView) {
+      view = v;
+    },
+
+    /** Leaving the editor: save everything, keep cached states for when the user comes back. */
+    async detach(v: EditorView) {
+      if (view !== v) return;
+      await autosaver.flush();
+      // A new view may have attached while we waited (StrictMode remounts, quick re-entry).
+      if (view !== v) return;
+      stash();
+      view = null;
+      file = null;
+    },
+
+    /** Shows a file, reusing its cached EditorState if it was open before. Calls are serialised. */
+    show(fileId: string): Promise<FileRecord | null> {
+      const run = chain.then(() => doShow(fileId));
+      chain = run.catch(() => {});
+      return run;
+    },
+
+    /** The file record changed elsewhere (rename): refresh label and language, keep the text. */
+    updateFile(next: FileRecord) {
+      if (!file || file.id !== next.id || !view) return;
+      const renamed = next.name !== file.name || next.languageId !== file.languageId;
+      file = { ...file, name: next.name, languageId: next.languageId };
+      if (renamed) {
+        view.dispatch({ effects: configEffects(editorConfig(file)) });
+        applyLanguage(view, file);
+      }
+    },
+
+    /** Drop a deleted file's cached state. */
+    forget(fileId: string) {
+      cache.delete(fileId);
+      if (file?.id === fileId) file = null;
+    },
+
+    configure(next: SessionConfig) {
+      config = next;
+      if (view && file) view.dispatch({ effects: configEffects(editorConfig(file)) });
+    },
+
+    /**
+     * Synchronously journal unsaved text, then start the async save. Called when the page is
+     * being hidden or unloaded, where the IndexedDB write alone may not commit (ADR 0001).
+     */
+    flushForHide(): Promise<void> {
+      if (view && file) {
+        if (autosaver.hasPending()) {
+          journal.write({
+            fileId: file.id,
+            content: view.state.doc.toString(),
+            cursor: view.state.selection.main.head,
+            at: Date.now(),
+          });
+        }
+        void filesRepo.saveViewState(
+          file.id,
+          view.state.selection.main.head,
+          view.scrollDOM.scrollTop,
+        );
+      }
+      return autosaver.flush();
     },
   };
 }
 
+export type EditorSession = ReturnType<typeof createEditorSession>;
 export const editorSession = createEditorSession();

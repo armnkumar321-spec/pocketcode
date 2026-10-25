@@ -1,0 +1,48 @@
+import { selectAll, selectLine } from '@codemirror/commands';
+import { foldAll, unfoldAll } from '@codemirror/language';
+import { openSearchPanel } from '@codemirror/search';
+import type { EditorView } from '@codemirror/view';
+
+export type ClipboardResult = 'ok' | 'unavailable';
+
+/** Toolbar-overflow actions (Blueprint §11: select line / select all / copy / paste, folding). */
+export const editorCommands = {
+  find: (view: EditorView) => openSearchPanel(view),
+  selectAll: (view: EditorView) => {
+    view.focus();
+    return selectAll(view);
+  },
+  selectLine: (view: EditorView) => {
+    view.focus();
+    return selectLine(view);
+  },
+  foldAll: (view: EditorView) => foldAll(view),
+  unfoldAll: (view: EditorView) => unfoldAll(view),
+
+  async copy(view: EditorView): Promise<ClipboardResult> {
+    const { from, to } = view.state.selection.main;
+    const text = from === to ? view.state.doc.lineAt(from).text : view.state.sliceDoc(from, to);
+    if (!navigator.clipboard?.writeText) return 'unavailable';
+    try {
+      await navigator.clipboard.writeText(text);
+      return 'ok';
+    } catch {
+      return 'unavailable';
+    }
+  },
+
+  async paste(view: EditorView): Promise<ClipboardResult> {
+    if (!navigator.clipboard?.readText) return 'unavailable';
+    try {
+      const text = await navigator.clipboard.readText();
+      view.dispatch(view.state.replaceSelection(text), {
+        scrollIntoView: true,
+        userEvent: 'input.paste',
+      });
+      view.focus();
+      return 'ok';
+    } catch {
+      return 'unavailable';
+    }
+  },
+};

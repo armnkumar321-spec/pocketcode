@@ -8,7 +8,16 @@ export const CONSOLE_SNAP_POINTS = [0.4, 0.9] as const;
 export type RunState =
   { status: 'idle' } | { status: 'running' } | { status: 'done'; result: RunResult };
 
-/** UI/session state only (Blueprint §13). File content lives in CodeMirror and Dexie. */
+export interface Toast {
+  id: number;
+  message: string;
+  action?: { label: string; run: () => void };
+  durationMs: number;
+}
+
+let toastId = 0;
+
+/** UI/session state only (Blueprint §13). Content lives in CodeMirror and Dexie; routes in the URL. */
 interface UiState {
   saveStatus: SaveStatus | 'too_large';
   consoleOpen: boolean;
@@ -16,12 +25,19 @@ interface UiState {
   consoleTab: ConsoleTab;
   stdin: string;
   run: RunState;
+  filesDrawerOpen: boolean;
+  treePaneOpen: boolean;
+  toasts: Toast[];
   setSaveStatus: (s: UiState['saveStatus']) => void;
   setConsoleOpen: (open: boolean) => void;
   setConsoleSnap: (snap: number | string | null) => void;
   setConsoleTab: (tab: ConsoleTab) => void;
   setStdin: (stdin: string) => void;
   setRun: (run: RunState) => void;
+  setFilesDrawerOpen: (open: boolean) => void;
+  setTreePaneOpen: (open: boolean) => void;
+  toast: (t: Omit<Toast, 'id' | 'durationMs'> & { durationMs?: number }) => number;
+  dismissToast: (id: number) => void;
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -31,10 +47,22 @@ export const useUiStore = create<UiState>()((set) => ({
   consoleTab: 'output',
   stdin: '',
   run: { status: 'idle' },
+  filesDrawerOpen: false,
+  treePaneOpen: true,
+  toasts: [],
   setSaveStatus: (saveStatus) => set({ saveStatus }),
   setConsoleOpen: (consoleOpen) => set({ consoleOpen }),
   setConsoleSnap: (consoleSnap) => set({ consoleSnap }),
   setConsoleTab: (consoleTab) => set({ consoleTab }),
   setStdin: (stdin) => set({ stdin }),
   setRun: (run) => set({ run }),
+  setFilesDrawerOpen: (filesDrawerOpen) => set({ filesDrawerOpen }),
+  setTreePaneOpen: (treePaneOpen) => set({ treePaneOpen }),
+  toast: (t) => {
+    const id = ++toastId;
+    // One snackbar at a time: a new one replaces the old (its undo window has effectively passed).
+    set({ toasts: [{ durationMs: 5000, ...t, id }] });
+    return id;
+  },
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));

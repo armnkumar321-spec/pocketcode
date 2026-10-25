@@ -1,76 +1,121 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-25 (session 1)_
+_Last updated: 2026-10-26 (session 1)_
 
 ## Current stage
 
-**Stage 1: Prototype (risk spike).** Everything that can be checked here is built and verified.
-What's left is the **real-device confirmation** list below. Stage 1 counts as done once those are
-checked on a real iPhone and Android phone.
+**Stage 2: Local-first MVP. Done in emulation.** All Stage 2 features are built, and the e2e gate passes on all four profiles. The "Needs real-device check" list below is still open.
+Stage 1 is done (you reported the phone check as OK on 2026-10-25).
 
 ## Done
 
-- [x] Own git repo at `pocket1/` (it used to sit inside the home-dir repo). pnpm workspaces: `apps/web`, `apps/api`, `apps/exec-adapter`, `packages/shared`, `infra/*`, `content/problems`, `docs`.
-- [x] Strict TS (`tsconfig.base.json`), ESLint flat config (typescript-eslint + react-hooks), Prettier, `.editorconfig`, GitHub Actions CI (lint, format, typecheck, unit, build, plus an e2e job).
-- [x] `packages/shared`: language registry (6 languages, templates, ext mapping), limits (256 KB file cap, 64 KB source, 1 MB stdin, 500 ms autosave).
-- [x] `apps/web` PWA page: Vite 8, React 19, Tailwind v4, vite-plugin-pwa (`registerType: 'prompt'`), manifest and icons.
-- [x] CodeMirror 6 editor with lazy language chunks (C/C++, Java, Python, JS, TS), line numbers, bracket matching, auto-close brackets, auto-indent, undo/redo, word wrap (on by default on phones), 16 px font (no iOS focus zoom). `autocapitalize/autocorrect/spellcheck/writingsuggestions` are off.
-- [x] SymbolToolbar: `Tab ( ) { } [ ] ; < > = " ' & | ! + - * / % _ :`, ← → ↑ ↓ (hold to repeat), undo and redo. Uses `pointerdown`/`mousedown` preventDefault, fires on `pointerup`, and swipe-scroll cancels it. Keys are 44×44 px.
-- [x] Keyboard positioning: `lib/visualViewport.ts` mirrors `visualViewport` into `--vv-height/--vv-offset-top` and sets `data-keyboard`. The shell is fixed to the visual viewport. Viewport meta includes `interactive-widget=resizes-content`.
-- [x] Autosave to IndexedDB (Dexie): 500 ms debounce, serialized writes, flush on `visibilitychange→hidden` and `pagehide`, plus a synchronous localStorage crash journal drained on boot (ADR 0001).
-- [x] Reload recovery: last language, word wrap, cursor position, and one scratch file per language.
-- [x] Mock Run: Vaul bottom sheet (snaps at 40% and 90%) with Input/Output/Errors tabs, an aria-live announcement, and a `MOCK_COMPILE_ERROR` marker that demos the Errors tab. Says plainly that no code is executed.
-- [x] Tests: Vitest has 26 web + 3 shared tests (autosave, repos, journal, toolbar commands, visualViewport, mockRun). Playwright has 10 e2e tests × 2 profiles (Pixel 7 Chromium, iPhone SE WebKit), all green and stable over 3 repeats.
+### Stage 1 (prototype)
+
+- Monorepo, strict TS, ESLint/Prettier, CI. CodeMirror 6 with lazy languages. SymbolToolbar above the keyboard (`pointerdown` preventDefault, fires on `pointerup`). `visualViewport` shell. Autosave plus crash journal (ADR 0001). Mock Run console.
+
+### Stage 2 (local-first MVP)
+
+- [x] **Dexie v2 schema:** projects, files and folders (`parentId`, `kind`), tabs, drafts, prefs, meta. Sync fields (`localVersion`, `serverVersion`, `dirty`, `deletedAt`) are written now for Stage 4. Ids are UUID v7.
+- [x] **v1→v2 migration:** Stage 1 scratch files move into a "Scratch" project, keeping their ids, tabs, last opened file and the wrap pref. Verified on real Stage 1 data in the browser and in a unit test.
+- [x] **Repositories:** projects, files, tabs, prefs, meta and drafts.
+  - Files enforce the 256 KB cap and name rules (shared `validateFileName`), and keep names unique per folder, case-insensitive.
+  - Delete is a soft delete with undo. Restoring into a taken name gets a `name (1)` suffix.
+  - Tombstones are purged after 30 days.
+- [x] **Shared `prefsSchema`:** zod/mini, with per-field fallback.
+- [x] **Responsive shell:** React Router 8 with a bottom nav (< 600 px, hidden in the editor and while the keyboard is open) and a rail (≥ 600 px).
+  - Editor at 900 px and up: persistent, collapsible file tree pane.
+  - Console docks bottom at 900–1279 px, right at 1280 px and up, and right in landscape at 640 px and up. Otherwise it's a bottom sheet.
+- [x] **Design tokens:** CSS variables, light and dark themes via `html[data-theme]` (System/Light/Dark setting), first-paint theme boot script. Light muted text raised to AA contrast.
+- [x] **i18n scaffold:** `en` plus `hi`. The Hindi dictionary is typed to the English keys, and a test checks placeholders match. `<html lang>` follows the setting.
+- [x] **Screens:**
+  - Home: continue card, recent files, new project, iOS install nudge, storage warning at 80% of quota.
+  - Projects: list, create, rename, delete with undo snackbar, long-press menu.
+  - Problems: placeholder.
+  - Settings: font size slider with live preview, line height, theme, tab size, word wrap, toolbar keys, app language, storage and persistence, install, version.
+- [x] **Editor:**
+  - One EditorView, a per-tab `EditorState` cache (undo history survives tab switches), cursor and scroll persisted.
+  - Tabs strip, and a files drawer or pane: tree with indent guides, folders, create/rename/delete with undo, long-press menu.
+  - Touch-sized find/replace panel with match count.
+  - Folding: fold gutter on desktop, fold all / unfold all in the ⋯ menu.
+  - Wrapped lines get a hanging indent marker.
+  - ⋯ menu: Find & replace, Select all/line, Copy, Paste, Fold, Word wrap, Download file.
+  - SaveIndicator: Saving… / Saved on device / errors / Offline.
+- [x] **Run (still a mock):** "Needs connection" when offline (never queued). Files without a language extension report that they can't run.
+- [x] **PWA:**
+  - vite-plugin-pwa `prompt` mode with an update banner that flushes the editor before reloading, plus an "offline ready" toast and an hourly update check.
+  - Offline shell is precached.
+  - Install button (`beforeinstallprompt`), plus iOS instructions.
+  - `navigator.storage.persist()` runs on standalone boot, after install, and from a Settings button.
+- [x] **Budget guard:** `pnpm build` fails if the shell JS is over 200 KB gz (it's 187 KiB, about 194 kB).
 
 ## Verified results (this machine, emulation only)
 
-- 300-line C++ file: inserted, typed, and saved with 300 lines intact. Keystroke latency is only a loose regression guard (<100 ms/key under emulation). It is **not** a mid-range Android number.
-- Text survives reload after autosave, an immediate reload inside the debounce window, and closing the tab.
-- Toolbar taps keep `.cm-content` focused (Chromium + WebKit emulation, and the in-app browser).
-- No horizontal overflow at 320 px. Layout checked visually at 320/360/390.
-- Bundle: shell 126 KB gz JS. The editor chunk is about 86 KB gz CodeMirror core plus a 14.5 KB gz workspace; each language loads on demand (9–35 KB gz).
+- Unit: 10 shared + 41 web tests pass (repos, migration, tree, journal, autosave, toolbar keys, i18n, prefs schema, visualViewport, mockRun).
+- E2E: 13 tests × 4 profiles (iPhone SE 320 px WebKit, Pixel 7 Chromium, iPad gen 7 WebKit, desktop Chrome 1280). They cover:
+  - the full offline editing flow (files, tabs with undo, rename, delete/undo, reload)
+  - offline via the service worker
+  - axe (WCAG 2.0/2.1/2.2 A+AA) on every screen and the console
+  - no horizontal overflow at 320 px on every screen
+  - settings applying instantly
+  - a 300-line file
+  - reload, immediate-reload and tab-close recovery
+  - find/replace
+  - mock run
+- E2E result of the last full run: **52/52 passed in 1.4 min** (2 workers, 2026-10-26).
+- Browser pane (in-app): migration of real Stage 1 data, the editor, the drawer, creating a file, undo across tabs, the desktop three-pane layout, and Hindi were all checked by hand.
 
 ## Decisions taken (Blueprint defaults unless noted)
 
 - **TypeScript 6.0.3**, not 7.x: typescript-eslint 8.72 supports `<6.1`.
-- **Node:** CI uses 22 (locked). This machine has Node 26.3. Nothing Node-26-specific is used.
-- **Native selection, no `drawSelection()`:** this follows Blueprint §11, "rely on native selection handles".
-- **Run console is modal.** Vaul 1.1.2 never passes `modal` to Radix. With controlled `open`, `modal={false}` still traps focus and sets `body{pointer-events:none}`. Tapping above the sheet closes it. Stage 3 "tap error → jump to line" should close or lower the sheet and then move the cursor.
-- **Crash journal (ADR 0001):** a localStorage write-ahead buffer. IndexedDB stays the source of truth.
-- **Scratch file per language** (`scratch-<languageId>`) is a Stage 1 stand-in for projects. Stage 2 replaces it with a `version(2)` Dexie schema and a migration.
-- Toolbar **Tab inserts 4 spaces** (the indent unit) and auto-closes brackets and quotes through CM `insertBracket`. Closing keys step over.
-- Wrap default: on when `(max-width: 899px), (pointer: coarse)`. The user toggle is persisted.
-- Save over 256 KB: refused with the status "Not saved: file over 256 KB". The text stays in the editor.
+- **Node:** CI uses 22. This machine has Node 26.3.
+- **Native selection, no `drawSelection()`** (Blueprint §11).
+- **All sheets are modal** (Vaul 1.1.2's `modal={false}` is broken with controlled `open`). The console docks as a panel on wide and landscape screens instead.
+- **Crash journal (ADR 0001).**
+- **i18n is a small typed dictionary, not i18next.** The Blueprint is silent; this costs about 0 KB against the 200 KB shell budget. Toolbar key aria-labels are still English-only.
+- **`zod/mini` in shared schemas.** It's still Zod (a locked decision), about 20 KB gz lighter in the shell.
+- **iOS focus zoom:** `maximum-scale=1` is added only on iOS and only when the editor font is under 16 px. The default stays axe-clean.
+- **The URL is the home of the current project and file** (`/projects/:id/files/:fileId`). Tabs are persisted in Dexie. Prefs live only in Dexie, plus a theme first-paint cache in localStorage.
+- **Menus** are Radix dropdowns (keyboard and desktop friendly) with 44 px rows. Item actions run after the menu closes, so focus moves work.
+- **Swipe-to-delete is not built.** Delete goes through the ⋯ or long-press menu with an undo snackbar.
+- **TanStack Query is not used yet:** there is no server state until Stage 3.
+- **Local e2e runs use 2 workers.** With 4 workers, runs timed out under heavy machine load (a crash-looping Homebrew `mysqld`, Zoom and the desktop app). CI uses defaults.
 
 ## Known bugs / limitations
 
-- Under **Android-UA emulation**, Enter followed instantly by synthetic keys can drop the newline (CM defers Android Enter). e2e waits for the new line. Needs a check with real Gboard fast typing.
-- The maskable icon is the same rounded-corner PNG. Stage 2 needs a proper full-bleed maskable icon.
-- Landscape console as a right-side panel (≥640 px) is not built yet (Stage 2 responsive shell).
-- No fold gutter, find/replace, or wrapped-line indent marker yet (Stage 2).
+- Under **Android-UA emulation**, Enter followed instantly by synthetic keys can drop the newline. e2e waits for the new line. Needs a check with real Gboard.
+- The maskable icon is the rounded-corner PNG. A proper full-bleed maskable icon is still needed.
+- The welcome carousel (Blueprint §11, "3 swipeable cards") and keyboard-shortcut hints on desktop are not built.
+- Two browser tabs editing the same file on one device: the last save wins, with no warning (cross-device conflicts are Stage 4).
+- Clipboard menu items need a secure context (they show "Clipboard is not available here" on plain-http LAN dev).
 
 ## Needs real-device check
 
-1. **iOS Safari:** the toolbar sits flush above the keyboard (no gap, and it isn't hidden behind the QuickType bar). This includes after scrolling while typing and in landscape.
-2. **iOS Safari:** tapping toolbar keys keeps the keyboard open, and a swipe-scroll of the toolbar doesn't insert anything.
-3. **Android Chrome:** `interactive-widget=resizes-content` resizes the layout, and the toolbar sits above the keyboard.
+1. **iOS Safari:** the toolbar sits flush above the keyboard, including after scrolling and in landscape.
+2. **iOS Safari:** toolbar taps keep the keyboard open, and a swipe-scroll of the toolbar inserts nothing.
+3. **Android Chrome:** `interactive-widget=resizes-content`, and the toolbar sits above the keyboard.
 4. **Android Chrome / Samsung Internet:** toolbar taps keep the keyboard open.
-5. **Gboard / Samsung keyboard:** no autocorrect or auto-capitalisation in the editor, and no dropped newline when typing fast after Enter.
-6. **iOS:** no auto-zoom on focus (16 px font), and native selection handles work (long-press select, drag handles).
-7. **300-line file on a mid-range Android (4 GB RAM):** keystroke-to-paint <50 ms and smooth scrolling.
-8. **Tab kill from the app switcher** (iOS and Android) right after typing: text restored on reopen.
-9. **Run sheet drag** between 40% and 90%, and the Input textarea with the keyboard open (Vaul `repositionInputs`).
-10. **Hindi IME** composition in the editor (Blueprint §18).
-11. PWA install prompt on Android, and "Add to Home Screen" on iOS.
+5. **Gboard / Samsung keyboard:** no autocorrect, and no dropped newline when typing fast after Enter.
+6. **iOS:** no focus zoom at 16 px, and none with the font set to 12–15 px (the `maximum-scale` path). Pinch-zoom still works. Native selection handles work.
+7. **300-line file on a mid-range Android:** keystroke-to-paint under 50 ms.
+8. **Tab kill from the app switcher** right after typing: text restored.
+9. **Run sheet drag** between 40% and 90%, and the Input textarea with the keyboard open.
+10. **Hindi IME** in the editor, and Hindi UI text rendering (Devanagari fonts).
+11. **PWA:** Android install prompt and iOS Add to Home Screen. After installing, Settings shows "protected from automatic clean-up".
+12. **New in Stage 2:**
+    - The files drawer swipe-to-close.
+    - Long-press menus on project rows and tree items (iOS doesn't fire `contextmenu`, so this uses the custom long-press path).
+    - The bottom nav hides while the keyboard is open.
+    - The find panel input with the keyboard open.
+13. **Landscape phone:** the rail, plus the console docked on the right.
 
 ## In progress
 
-- Nothing. Stage 1 code is committed.
+- Nothing. Stage 2 is committed.
 
 ## Next 5 steps
 
-1. Run the real-device checklist above on a phone, using `pnpm dev` + LAN URL or a tunnel. Fix whatever breaks, especially items 1–4.
-2. Stage 2: Dexie `version(2)` schema (projects, files/folders, tabs, drafts, prefs) plus a migration from Stage 1 scratch files. Add repositories with unit tests.
-3. Stage 2: responsive shell with React Router (bottom nav, rail, panes), design tokens, light/dark theme switch, i18n scaffold (en, hi).
-4. Stage 2: EditorHost per-tab `EditorState` cache, find/replace panel, files drawer, settings (font size, tab size, wrap, toolbar keys), SaveIndicator component.
-5. Stage 2: PWA update prompt (`useRegisterSW`), offline shell e2e, `navigator.storage.persist()`, and add Playwright iPad and desktop projects plus axe.
+1. Real-device pass on the Stage 2 items (list item 12 and up), using `adb reverse` for Android and a tunnel for iOS.
+2. Stage 3: Fastify skeleton in `apps/api` (platform module: config, errors, health/ready, rate limit), Drizzle schema plus migrations, local Docker Compose (Postgres 16, Redis, Judge0).
+3. Stage 3: auth module (signup, login, verify, reset, sessions with Argon2id, CSRF via SameSite=Lax + JSON-only + Origin check), OpenAPI from Zod, IDOR tests.
+4. Stage 3: execution module (`/runs`, BullMQ, `ExecutionProvider` + Judge0 adapter, limits and quotas, polling with backoff), then replace `mockRun` with a TanStack Query client.
+5. Stage 3: golden suite per language plus abuse tests; RunConsole compile errors tappable (jump to line).

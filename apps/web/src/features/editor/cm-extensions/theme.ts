@@ -2,19 +2,16 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 
-/** Colours come from CSS variables, so one theme serves light and dark. */
+/** Colours come from CSS variables, so one theme serves light and dark. Size lives in setup.ts. */
 export const editorTheme = EditorView.theme({
   '&': {
     height: '100%',
-    // 16px stops iOS Safari from zooming the page when the editor takes focus.
-    fontSize: '16px',
     backgroundColor: 'var(--pc-surface)',
     color: 'var(--pc-text)',
   },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
     fontFamily: 'var(--font-mono)',
-    lineHeight: '1.55',
     overscrollBehavior: 'contain',
   },
   '.cm-content': {
@@ -36,6 +33,50 @@ export const editorTheme = EditorView.theme({
     outline: '1px solid var(--pc-muted)',
   },
   '&.cm-focused .cm-nonmatchingBracket': { color: 'var(--pc-danger)' },
+  '.cm-searchMatch': { backgroundColor: 'var(--pc-match)' },
+  '.cm-searchMatch-selected': { outline: '2px solid var(--pc-accent)' },
+  '.cm-foldPlaceholder': {
+    backgroundColor: 'var(--pc-surface-2)',
+    border: '1px solid var(--pc-border)',
+    color: 'var(--pc-muted)',
+    padding: '0 6px',
+  },
+  '.cm-panels': { backgroundColor: 'var(--pc-surface)', color: 'var(--pc-text)' },
+  '.cm-panels-top': { borderBottom: '1px solid var(--pc-border)' },
+  '.pc-search': { display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px' },
+  '.pc-search-row': { display: 'flex', alignItems: 'center', gap: '2px' },
+  '.pc-search-row[hidden]': { display: 'none' },
+  '.pc-search-input': {
+    flex: '1',
+    minWidth: '0',
+    height: '44px',
+    fontSize: '16px',
+    padding: '0 10px',
+    borderRadius: '8px',
+    border: '1px solid var(--pc-border)',
+    backgroundColor: 'var(--pc-surface-2)',
+    color: 'var(--pc-text)',
+  },
+  '.pc-search-btn': {
+    minWidth: '44px',
+    height: '44px',
+    borderRadius: '8px',
+    fontSize: '17px',
+    color: 'var(--pc-text)',
+    background: 'none',
+    border: 'none',
+  },
+  '.pc-search-btn[aria-pressed="true"]': {
+    color: 'var(--pc-accent)',
+    backgroundColor: 'var(--pc-surface-2)',
+  },
+  '.pc-search-text': { fontSize: '14px', padding: '0 8px', fontWeight: '600' },
+  '.pc-search-count': {
+    fontSize: '12px',
+    color: 'var(--pc-muted)',
+    padding: '0 4px',
+    whiteSpace: 'nowrap',
+  },
 });
 
 const highlightStyle = HighlightStyle.define([
