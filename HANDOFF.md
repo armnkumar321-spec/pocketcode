@@ -38,7 +38,7 @@ OpenAPI explorer: http://127.0.0.1:3000/api/v1/docs (dev only).
 
 First-time e2e setup: `pnpm --filter @pocketcode/web exec playwright install chromium webkit`.
 
-**On a real phone (Wi-Fi):** run `pnpm dev`, then open `http://<your-mac-LAN-IP>:5173`.
+**On a real phone (Wi-Fi):** run `pnpm dev`, then open `http://<your-mac-LAN-IP>:5173`. Start the API with that origin allowed: `APP_ORIGINS=http://localhost:5173,http://<LAN-IP>:5173 PUBLIC_APP_URL=http://<LAN-IP>:5173 pnpm --filter @pocketcode/api dev` (otherwise mutations get CSRF_REJECTED). Plain-http LAN pages are **not secure contexts**: no `crypto.randomUUID`, clipboard, service worker or install.
 **Android over USB:** enable USB debugging, then `~/Library/Android/sdk/platform-tools/adb reverse tcp:5173 tcp:5173`
 and open `http://localhost:5173` on the phone. `localhost` is a secure context, so the service worker
 and install work too, and `chrome://inspect` on the Mac shows the phone's page.

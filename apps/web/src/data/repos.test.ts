@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_EDITABLE_FILE_BYTES } from '@pocketcode/shared';
 import { createDraftsRepo } from './draftsRepo';
 import { createFilesRepo } from './filesRepo';
@@ -212,5 +212,21 @@ describe('prefsRepo, metaRepo, draftsRepo', () => {
     expect(await r.meta.getLastOpened()).toEqual({ projectId: 'p', fileId: null });
     await r.drafts.save('two-sum', 'cpp17', 'x');
     expect((await r.drafts.get('two-sum', 'cpp17'))?.content).toBe('x');
+  });
+});
+
+describe('metaRepo.getDeviceId', () => {
+  it('works without crypto.randomUUID (plain-http pages are not secure contexts) and is stable', async () => {
+    const r = repos();
+    vi.stubGlobal('crypto', {
+      getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+    });
+    try {
+      const id = await r.meta.getDeviceId();
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(await r.meta.getDeviceId()).toBe(id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

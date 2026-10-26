@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid';
 import { db as defaultDb, type PocketDB } from './db';
 
 export interface LastOpened {
@@ -25,7 +26,9 @@ export function createMetaRepo(db: PocketDB = defaultDb) {
       return db.transaction('rw', db.meta, async () => {
         const v = (await db.meta.get('deviceId'))?.value;
         if (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)) return v;
-        const id = crypto.randomUUID();
+        // Not crypto.randomUUID(): it exists only in secure contexts, and plain-http LAN dev
+        // (testing on a phone) is not one. uuid uses crypto.getRandomValues, available everywhere.
+        const id = uuidv4();
         await db.meta.put({ key: 'deviceId', value: id });
         return id;
       });

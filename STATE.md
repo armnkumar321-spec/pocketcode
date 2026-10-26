@@ -111,6 +111,15 @@ Earlier stages: Stage 1 is done (phone check OK, 2026-10-25). Stage 2 is done in
 - **Java** needs `public class Main` (the file is written as Main.java). **TypeScript** runs through Node's built-in type stripping (transpile-only, no type check).
 - **Local test runs:** e2e uses 2 workers. The full-stack spec resets the dev Redis rate-limit counters first, because every browser shares one IP behind the Vite proxy.
 
+## Phone check (Stage 3), 2026-10-26
+
+- Your report: "code is not running, output is not giving". **Cause found and fixed:**
+  - On plain `http://<LAN-IP>` the page is not a secure context, so `crypto.randomUUID()` (used for the guest device id) does not exist.
+  - Run failed before any request was sent. Tests missed it because they run on `localhost`, which counts as secure.
+  - It now uses `uuid` v4 (`getRandomValues`), with a regression test.
+- Also: the API must list the LAN origin in `APP_ORIGINS` (and `PUBLIC_APP_URL` for email links) when testing from a phone (HANDOFF).
+- Sign-up and sign-in from the phone reached the API fine. **Run is not yet re-verified on the phone after the fix.** You moved on to Stage 4.
+
 ## Known bugs / limitations
 
 - Under **Android-UA emulation**, Enter followed instantly by synthetic keys can drop a newline (e2e waits for the new line). Needs a check with real Gboard.
