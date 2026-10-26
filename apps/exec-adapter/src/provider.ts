@@ -1,0 +1,19 @@
+import type { ProviderResult, RunJob } from '@pocketcode/shared';
+
+export type RunRequest = Pick<RunJob, 'languageId' | 'fileName' | 'source' | 'stdin' | 'limits'>;
+
+/**
+ * The seam between our job model and whatever sandbox runs code (Blueprint §23). Judge0 is the
+ * MVP provider; a custom runner can replace it language by language through config.
+ *
+ * `run` resolves with a result for anything the user's code did (including compile errors,
+ * crashes and limits). It rejects only on infrastructure failure, which the worker may retry.
+ */
+export interface ExecutionProvider {
+  readonly name: string;
+  run(request: RunRequest, signal?: AbortSignal): Promise<ProviderResult>;
+  health(): Promise<boolean>;
+}
+
+/** An infrastructure failure: safe to retry, never the user's fault. */
+export class ProviderError extends Error {}

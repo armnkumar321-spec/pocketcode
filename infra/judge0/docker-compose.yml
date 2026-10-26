@@ -1,0 +1,47 @@
+# Judge0 CE on the isolated execution VM (Blueprint §10, ADR 0002). NOT for the dev laptop.
+# Host: x86_64 Ubuntu 22.04 booted with cgroup v1 (see README.md). Nothing else of value lives here.
+name: judge0
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '3' }
+
+services:
+  server:
+    <<: *common
+    # Pin by digest before first deploy: `docker pull judge0/judge0:1.13.1` then record the sha256.
+    image: judge0/judge0:1.13.1
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    # Reachable from the exec-adapter on this host only; never published to the internet.
+    ports:
+      - '127.0.0.1:2358:2358'
+    privileged: true # isolate needs cgroups; this is why Judge0 gets a VM of its own
+    depends_on: [db, redis]
+
+  workers:
+    <<: *common
+    image: judge0/judge0:1.13.1
+    command: ['./scripts/workers']
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    privileged: true
+    depends_on: [db, redis]
+
+  db:
+    <<: *common
+    image: postgres:16-alpine
+    env_file: judge0.conf
+    volumes:
+      - judge0-db:/var/lib/postgresql/data
+
+  redis:
+    <<: *common
+    image: redis:7-alpine
+    command: ['sh', '-c', 'redis-server --appendonly no --requirepass "$$REDIS_PASSWORD"']
+    env_file: judge0.conf
+
+volumes:
+  judge0-db:
