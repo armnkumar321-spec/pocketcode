@@ -1,171 +1,167 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-26 (end of session 1, WIP checkpoint)_
+_Last updated: 2026-10-26 (session 2)_
 
 ## Current stage
 
-**Stage 3: Backend + secure execution (in progress).** Execution runs on a dev-only Docker sandbox locally; Judge0 sign-off waits for a Linux VM (ADR 0002).
+**Stage 3: Backend + secure execution. Done locally with the Docker sandbox provider (ADR 0002).**
+Every Stage 3 "done when" item passes on this machine:
 
-Previous:
-**Stage 2: Local-first MVP. Done in emulation.** All Stage 2 features are built, and the e2e gate passes on all four profiles. The "Needs real-device check" list below is still open.
-Stage 1 is done (you reported the phone check as OK on 2026-10-25).
+- all 6 languages run end to end
+- abuse cases are contained
+- IDOR tests are green
+- p95 run time is 3.1 s, against an 8 s target
+
+Two items stay open and are tracked below:
+
+- **Judge0 sign-off on a Linux VM.** This needs a VM you provision.
+- **Real-device check of the new Stage 3 UI.**
+
+Earlier stages: Stage 1 is done (phone check OK, 2026-10-25). Stage 2 is done in emulation; you OK'd moving on to Stage 3 on 2026-10-26 without per-item results.
 
 ## Done
 
 ### Stage 1 (prototype)
 
-- Monorepo, strict TS, ESLint/Prettier, CI. CodeMirror 6 with lazy languages. SymbolToolbar above the keyboard (`pointerdown` preventDefault, fires on `pointerup`). `visualViewport` shell. Autosave plus crash journal (ADR 0001). Mock Run console.
+- Monorepo, strict TS, ESLint/Prettier, CI. CodeMirror 6 with lazy languages. SymbolToolbar above the keyboard. `visualViewport` shell. Autosave plus crash journal (ADR 0001).
 
 ### Stage 2 (local-first MVP)
 
-- [x] **Dexie v2 schema:** projects, files and folders (`parentId`, `kind`), tabs, drafts, prefs, meta. Sync fields (`localVersion`, `serverVersion`, `dirty`, `deletedAt`) are written now for Stage 4. Ids are UUID v7.
-- [x] **v1→v2 migration:** Stage 1 scratch files move into a "Scratch" project, keeping their ids, tabs, last opened file and the wrap pref. Verified on real Stage 1 data in the browser and in a unit test.
-- [x] **Repositories:** projects, files, tabs, prefs, meta and drafts.
-  - Files enforce the 256 KB cap and name rules (shared `validateFileName`), and keep names unique per folder, case-insensitive.
-  - Delete is a soft delete with undo. Restoring into a taken name gets a `name (1)` suffix.
-  - Tombstones are purged after 30 days.
-- [x] **Shared `prefsSchema`:** zod/mini, with per-field fallback.
-- [x] **Responsive shell:** React Router 8 with a bottom nav (< 600 px, hidden in the editor and while the keyboard is open) and a rail (≥ 600 px).
-  - Editor at 900 px and up: persistent, collapsible file tree pane.
-  - Console docks bottom at 900–1279 px, right at 1280 px and up, and right in landscape at 640 px and up. Otherwise it's a bottom sheet.
-- [x] **Design tokens:** CSS variables, light and dark themes via `html[data-theme]` (System/Light/Dark setting), first-paint theme boot script. Light muted text raised to AA contrast.
-- [x] **i18n scaffold:** `en` plus `hi`. The Hindi dictionary is typed to the English keys, and a test checks placeholders match. `<html lang>` follows the setting.
-- [x] **Screens:**
-  - Home: continue card, recent files, new project, iOS install nudge, storage warning at 80% of quota.
-  - Projects: list, create, rename, delete with undo snackbar, long-press menu.
-  - Problems: placeholder.
-  - Settings: font size slider with live preview, line height, theme, tab size, word wrap, toolbar keys, app language, storage and persistence, install, version.
-- [x] **Editor:**
-  - One EditorView, a per-tab `EditorState` cache (undo history survives tab switches), cursor and scroll persisted.
-  - Tabs strip, and a files drawer or pane: tree with indent guides, folders, create/rename/delete with undo, long-press menu.
-  - Touch-sized find/replace panel with match count.
-  - Folding: fold gutter on desktop, fold all / unfold all in the ⋯ menu.
-  - Wrapped lines get a hanging indent marker.
-  - ⋯ menu: Find & replace, Select all/line, Copy, Paste, Fold, Word wrap, Download file.
-  - SaveIndicator: Saving… / Saved on device / errors / Offline.
-- [x] **Run (still a mock):** "Needs connection" when offline (never queued). Files without a language extension report that they can't run.
-- [x] **PWA:**
-  - vite-plugin-pwa `prompt` mode with an update banner that flushes the editor before reloading, plus an "offline ready" toast and an hourly update check.
-  - Offline shell is precached.
-  - Install button (`beforeinstallprompt`), plus iOS instructions.
-  - `navigator.storage.persist()` runs on standalone boot, after install, and from a Settings button.
-- [x] **Budget guard:** `pnpm build` fails if the shell JS is over 200 KB gz (it's 187 KiB, about 194 kB).
+- Dexie v2 schema plus migration. Repositories for projects, files, tabs, prefs, meta and drafts.
+- Responsive shell: bottom nav / rail / panes, docked console.
+- Themes, en/hi i18n, and the Home/Projects/Settings screens.
+- Per-tab EditorState cache, files drawer/pane, find/replace, folding, wrap indent, SaveIndicator.
+- PWA: update prompt, offline shell, install, `storage.persist`.
+- Shell budget guard. E2E with axe at 320 px on 4 profiles.
 
-## Verified results (this machine, emulation only)
+### Stage 3 (backend + secure execution)
 
-- Unit: 10 shared + 41 web tests pass (repos, migration, tree, journal, autosave, toolbar keys, i18n, prefs schema, visualViewport, mockRun).
-- E2E: 13 tests × 4 profiles (iPhone SE 320 px WebKit, Pixel 7 Chromium, iPad gen 7 WebKit, desktop Chrome 1280). They cover:
-  - the full offline editing flow (files, tabs with undo, rename, delete/undo, reload)
-  - offline via the service worker
-  - axe (WCAG 2.0/2.1/2.2 A+AA) on every screen and the console
-  - no horizontal overflow at 320 px on every screen
-  - settings applying instantly
-  - a 300-line file
-  - reload, immediate-reload and tab-close recovery
-  - find/replace
-  - mock run
-- E2E result of the last full run: **52/52 passed in 1.4 min** (2 workers, 2026-10-26).
-- Browser pane (in-app): migration of real Stage 1 data, the editor, the drawer, creating a file, undo across tabs, the desktop three-pane layout, and Hindi were all checked by hand.
+- [x] **ADR 0002:** Judge0 can't run on the M2 (aarch64, cgroup v2), so local execution uses a dev-only Docker sandbox. Judge0 is fully implemented and contract-tested; its sign-off happens on a VM.
+- [x] **Infra:**
+  - `infra/docker/compose.yml`: Postgres 16 on :54320, Redis 7 on :63790.
+  - `infra/judge0/`: pinned compose file, hardened `judge0.conf.example`, and VM steps (cgroup v1 boot flag, ufw egress deny).
+- [x] **Shared contract:**
+  - `@pocketcode/shared/api`: full Zod, used for server validation and OpenAPI. The web app imports only its types.
+  - `forms.ts`: zod/mini form schemas for the web, built from the same constants.
+  - `jobs.ts`: queue names, job types, Redis URL parsing.
+  - `RUN_LIMITS`, `RUN_QUOTAS`, `RUN_POLL_MS`, plus Judge0 ids and time multipliers in the language registry.
+- [x] **API (`apps/api`):** a Fastify 5 modular monolith.
+  - Platform:
+    - config (refuses unsafe production values)
+    - one error shape
+    - JSON-only bodies plus an Origin check (CSRF)
+    - helmet, Redis rate limits
+    - hashed-token sessions (httpOnly, SameSite=Lax, sliding 30 days)
+    - audit log
+    - OpenAPI from Zod (`docs/openapi.json`, `/api/v1/docs` outside production)
+    - `/health` and `/ready`
+  - Modules:
+    - `auth`: signup without enumeration, login with a per-account lockout, logout, verify, forgot/reset (single-use 30 min token, revokes all sessions), Argon2id, optional HIBP check.
+    - `users`: /me, /me/preferences (validated).
+    - `projects`: CRUD for projects and files, user_id scoping, 404 for foreign rows, `baseVersion` compare-and-set → 409 VERSION_CONFLICT, recursive soft delete, unique live names (partial index).
+    - `execution`: /languages, POST /runs (guest `X-Device-Id`; daily and hourly quotas; one concurrent run), GET /runs/:id with poll backoff, a results worker (idempotent, releases the lock), and a sweeper (stale runs → internal_error; 7-day purge).
+  - Drizzle schema with 9 tables plus migrations. The source is never stored with a run.
+- [x] **Exec-adapter (`apps/exec-adapter`):**
+  - `ExecutionProvider` interface.
+  - `DockerSandboxProvider`:
+    - compiles in one container and runs in a fresh one
+    - no network, read-only root, `cap-drop ALL`, `no-new-privileges`, uid 65534
+    - pids, memory=swap, CPU and fsize caps; wall kill; output kill at 1 MB
+    - an in-container status line reports exit code, `memory.peak`, OOM and time
+    - managed-runtime OOMs map to `memory_limit`
+    - refuses to run in production
+  - `Judge0Provider`: base64 submit and poll, our limits, network off, full status mapping.
+  - BullMQ worker: started/completed reports, retries infrastructure failures, `internal_error` on the final attempt, 30 s job timeout.
+- [x] **Web:**
+  - `/api` proxy (dev and preview), with the service worker never serving `/api`.
+  - A typed API client and a guest device id stored in Dexie.
+  - TanStack Query, loaded only in lazy chunks.
+  - Run console polls GET /runs with the server's backoff and shows outcome, exit, time and memory.
+  - Compile and runtime error locations are tappable and jump to the line: gcc/javac `file:line:col`, node stack frames, Python `File "…", line N`.
+  - Auth screens (sign in, sign up, verify, forgot, reset) using React Hook Form and zod/mini, with no open redirects.
+  - Settings → Account: signed-in status and sign out.
+  - Shell is still **188 KiB gz** (budget 200).
 
-### Stage 3 (in progress): what exists so far
+## Verified results (this machine)
 
-- [x] ADR 0002: Judge0 can't run on this Mac (aarch64, cgroup v2). Execution uses a dev-only Docker sandbox provider locally; Judge0 sign-off happens on a Linux VM later. You chose this on 2026-10-26.
-- [x] `infra/docker/compose.yml`: Postgres 16 (127.0.0.1:54320) and Redis 7 (127.0.0.1:63790). Both containers are running, with volumes `pgdata` and `redisdata`.
-- [x] `packages/shared`:
-  - `api/*`: full-Zod request/response schemas for auth, users, projects/files and runs, plus the error shape. Exported as `@pocketcode/shared/api`.
-  - `jobs.ts`: queue names and the RunJob/RunResultJob types.
-  - `RUN_LIMITS`, `RUN_QUOTAS`, `RUN_POLL_MS`, and the Judge0 ids and time multipliers in the language registry.
-- [x] `apps/api` deps installed. `pnpm-workspace.yaml` `allowBuilds` covers esbuild and msgpackr-extract.
-- [x] DB: `src/db/schema.ts` covers users, sessions, auth_tokens, user_preferences, projects, files, languages, executions and audit_events. Migrations `drizzle/0000_extensions.sql` (citext) and `0001_init.sql` are **applied to the local DB**.
-- [x] Platform:
-  - `config.ts`: Zod env, and refuses an unsafe production config.
-  - `crypto.ts`, `errors.ts`: one error shape, mapping Zod validation and 429/413/415.
-  - `csrf.ts`: Origin check on mutations.
-  - `session.ts`: hashed-token sessions, sliding 30 days, httpOnly + SameSite=Lax cookie.
-  - `mailer.ts`: MemoryMailer for dev/test, ResendMailer.
-  - `audit.ts`, `redis.ts`, `db/client.ts`, `db/migrate.ts`.
-- [x] Modules (written, **not yet wired or tested**):
-  - `auth`: signup without enumeration, login with per-account throttle, logout, verify-email, forgot/reset (reset revokes all sessions), Argon2id, optional HIBP check.
-  - `users`: /me, /me/preferences.
-  - `projects`: projects + files CRUD, scoped by user_id, 404 for foreign rows, `baseVersion` compare-and-set returning 409 VERSION_CONFLICT, recursive soft delete.
-  - `execution`: /languages, POST /runs (guest via `X-Device-Id`, daily/hourly quotas, 1 concurrent run lock, BullMQ enqueue), GET /runs/:id with poll backoff, `resultsWorker.ts` (applies started/completed results, releases the lock, sweeps stale runs, 7-day purge).
-- **Not written yet:** `src/app.ts`, `src/main.ts`, `apps/exec-adapter` (worker plus Docker and Judge0 providers), `infra/judge0/`, API tests, web integration, golden and abuse suites.
+- **Unit and integration:** 11 shared + 43 web + **27 API** (Testcontainers Postgres + Redis) + **53 exec-adapter** tests, all passing.
+- **API coverage:**
+  - auth flows, enumeration, lockout, reset revoking sessions
+  - CSRF (missing or foreign Origin, form/text bodies → 415), rate limits
+  - **IDOR on every owner-scoped endpoint**, including runs
+  - version conflicts, quotas and the run lock, OpenAPI paths
+- **Golden suite** (`pnpm --filter @pocketcode/exec-adapter test:golden`): 6 languages × hello/stdin/CE/RE/TLE/MLE/OLE, all green.
+- **Abuse suite:** C and Python fork bombs, infinite output, memory bomb, sleep forever, network (TCP and DNS blocked), writes outside `/tmp` denied with uid 65534, file-size cap. All contained.
+- **End to end** (`apps/api/src/scripts/runTimings.ts`): all 6 languages give `5` for `2 3`. C++ with 4 concurrent users: **p50 2.0 s, p95 3.1 s**.
+- **Web e2e:** 56/56 on 4 profiles (backend mocked via Playwright routes). **Full-stack e2e** (`FULLSTACK=1`, real API, worker and sandbox): 8/8. It covers sign-up, real C++ with stdin, tapping a g++ error to jump to its line, a Python traceback, and a guest run.
 
 ## Decisions taken (Blueprint defaults unless noted)
 
-- **TypeScript 6.0.3**, not 7.x: typescript-eslint 8.72 supports `<6.1`.
-- **Node:** CI uses 22. This machine has Node 26.3.
-- **Native selection, no `drawSelection()`** (Blueprint §11).
-- **All sheets are modal** (Vaul 1.1.2's `modal={false}` is broken with controlled `open`). The console docks as a panel on wide and landscape screens instead.
-- **Crash journal (ADR 0001).**
-- **i18n is a small typed dictionary, not i18next.** The Blueprint is silent; this costs about 0 KB against the 200 KB shell budget. Toolbar key aria-labels are still English-only.
-- **`zod/mini` in shared schemas.** It's still Zod (a locked decision), about 20 KB gz lighter in the shell.
-- **iOS focus zoom:** `maximum-scale=1` is added only on iOS and only when the editor font is under 16 px. The default stays axe-clean.
-- **The URL is the home of the current project and file** (`/projects/:id/files/:fileId`). Tabs are persisted in Dexie. Prefs live only in Dexie, plus a theme first-paint cache in localStorage.
-- **Menus** are Radix dropdowns (keyboard and desktop friendly) with 44 px rows. Item actions run after the menu closes, so focus moves work.
-- **Swipe-to-delete is not built.** Delete goes through the ⋯ or long-press menu with an undo snackbar.
-- **TanStack Query is not used yet:** there is no server state until Stage 3.
-- **Stage 3:** the API module layout is `routes.ts` (Zod type provider) + `service.ts`/`repo.ts`.
-- **Runs:** source travels only in the job payload (Redis), never stored with the run.
-- **Results:** the exec-adapter has queue access only. Results come back over the `run-results` queue to a results worker in the API process (Blueprint §5/§19).
-- **Signup:** returns 202 for new and existing emails alike. The client then calls login.
-- **Local e2e runs use 2 workers.** With 4 workers, runs timed out under heavy machine load (a crash-looping Homebrew `mysqld`, Zoom and the desktop app). CI uses defaults.
+- **TypeScript 6.0.3** (typescript-eslint supports <6.1). CI uses Node 22; this machine has Node 26.3.
+- **Native selection, no `drawSelection()`** (Blueprint §11). All sheets are modal (a Vaul 1.1.2 limitation). The console docks on wide and landscape screens.
+- **ADR 0001** crash journal. **ADR 0002** dev Docker sandbox; Judge0 on a VM.
+- **i18n** is a small typed dictionary. **zod/mini** is used for everything the web bundle loads; full Zod only on the server and in OpenAPI.
+- **The URL is the home of the current project and file.** Tabs and prefs live in Dexie. Run status lives in the TanStack Query cache; the UI store only holds which run id the console follows.
+- **API:** module = `routes.ts` (Zod type provider) + `service.ts`/`repo.ts`.
+  - Signup returns 202 for any email; the client then logs in.
+  - The exec-adapter has queue access only. Results return over the `run-results` queue to a results worker inside the API process (Blueprint §5/§19).
+  - Run source travels only in the job payload, never in the database.
+- **Guests** are identified by `X-Device-Id` (random UUID in Dexie). Hourly quotas apply per device and per IP hash.
+- **Docker provider memory:** the run container gets 256 MB = swap. JVM `-Xmx192m`, Node `--max-old-space-size=192`.
+- **Java** needs `public class Main` (the file is written as Main.java). **TypeScript** runs through Node's built-in type stripping (transpile-only, no type check).
+- **Local test runs:** e2e uses 2 workers. The full-stack spec resets the dev Redis rate-limit counters first, because every browser shares one IP behind the Vite proxy.
 
 ## Known bugs / limitations
 
-- Under **Android-UA emulation**, Enter followed instantly by synthetic keys can drop the newline. e2e waits for the new line. Needs a check with real Gboard.
-- The maskable icon is the rounded-corner PNG. A proper full-bleed maskable icon is still needed.
-- The welcome carousel (Blueprint §11, "3 swipeable cards") and keyboard-shortcut hints on desktop are not built.
-- Two browser tabs editing the same file on one device: the last save wins, with no warning (cross-device conflicts are Stage 4).
-- Clipboard menu items need a secure context (they show "Clipboard is not available here" on plain-http LAN dev).
+- Under **Android-UA emulation**, Enter followed instantly by synthetic keys can drop a newline (e2e waits for the new line). Needs a check with real Gboard.
+- Maskable icon is the rounded PNG. No welcome carousel or desktop shortcut hints yet.
+- Two tabs on one device editing the same file: last save wins (Stage 4 sync handles cross-device conflicts).
+- Clipboard menu items need a secure context.
+- **Docker sandbox timing** includes container start: about 0.5 s for interpreted languages, about 1 s for C++ and Java. Judge0 numbers will differ.
+- Behind the Vite proxy the API sees every browser as 127.0.0.1 (`TRUST_PROXY=false`). Per-IP limits are per machine in dev. Production needs `TRUST_PROXY=true` behind its proxy.
+- Email links come from the in-memory dev mailer (printed in the API terminal) until `RESEND_API_KEY` is set.
+
+## Open sign-off items (tracked)
+
+- [ ] **Judge0 VM** (`infra/judge0/README.md`): provision an x86 Ubuntu 22.04 VM with cgroup v1, then:
+  - run the golden and abuse cases plus `runTimings` with `EXECUTION_PROVIDER=judge0`
+  - pass the egress test from both the sandbox and the VM shell
+  - Needs a VM from you; this is part of the Stage 5 launch gate.
 
 ## Needs real-device check
 
-1. **iOS Safari:** the toolbar sits flush above the keyboard, including after scrolling and in landscape.
-2. **iOS Safari:** toolbar taps keep the keyboard open, and a swipe-scroll of the toolbar inserts nothing.
-3. **Android Chrome:** `interactive-widget=resizes-content`, and the toolbar sits above the keyboard.
-4. **Android Chrome / Samsung Internet:** toolbar taps keep the keyboard open.
-5. **Gboard / Samsung keyboard:** no autocorrect, and no dropped newline when typing fast after Enter.
-6. **iOS:** no focus zoom at 16 px, and none with the font set to 12–15 px (the `maximum-scale` path). Pinch-zoom still works. Native selection handles work.
-7. **300-line file on a mid-range Android:** keystroke-to-paint under 50 ms.
-8. **Tab kill from the app switcher** right after typing: text restored.
-9. **Run sheet drag** between 40% and 90%, and the Input textarea with the keyboard open.
-10. **Hindi IME** in the editor, and Hindi UI text rendering (Devanagari fonts).
-11. **PWA:** Android install prompt and iOS Add to Home Screen. After installing, Settings shows "protected from automatic clean-up".
-12. **New in Stage 2:**
-    - The files drawer swipe-to-close.
-    - Long-press menus on project rows and tree items (iOS doesn't fire `contextmenu`, so this uses the custom long-press path).
-    - The bottom nav hides while the keyboard is open.
-    - The find panel input with the keyboard open.
-13. **Landscape phone:** the rail, plus the console docked on the right.
+1–13 from Stages 1–2 still stand (toolbar above the keyboard on iOS/Android, keyboard staying open, autocorrect off, focus zoom, 300-line performance, tab kill, sheet drag, Hindi IME, PWA install, drawer swipe, long-press menus, nav hidden while typing, landscape console).
+
+New in Stage 3:
+
+14. **Sign up / sign in on a phone:** password managers fill email and password; the show-password toggle works; the keyboard doesn't cover the Create account button.
+15. **Real Run from a phone** over LAN: run C++, then tap an error location. The sheet closes, the cursor lands on the line, and the keyboard opens.
+16. **Run while offline:** "Needs connection", nothing queued.
 
 ## In progress
 
-- Stage 3, step "API skeleton + modules": the modules are written, and `app.ts`/`main.ts` are next. Lint, typecheck and unit tests are all green at this checkpoint (10 shared + 41 web; the API has no tests yet, so it runs with `--passWithNoTests`).
+- Nothing. Stage 3 is committed.
 
 ## Next 5 steps
 
-1. **`apps/api/src/app.ts`** `buildApp(deps)`:
-   - Fastify with the Zod validator/serializer compilers, and `removeContentTypeParser('text/plain')` so only JSON is accepted.
-   - Plugins: `@fastify/cookie`, `@fastify/helmet`, `@fastify/rate-limit` (Redis store, `global: false`, plus per-route config).
-   - `registerErrorHandling`, `registerCsrfGuard(config.APP_ORIGINS)`, `registerSessions`.
-   - `@fastify/swagger` with `jsonSchemaTransform`, and swagger-ui at `/api/v1/docs` outside production.
-   - Register auth/users/projects/execution routes under the `/api/v1` prefix, plus `GET /health` and `/ready` (DB + Redis ping).
-   - **`src/main.ts`:** loadConfig, createDb/createRedis, run `syncLanguages`, the BullMQ `Queue<RunJob>(QUEUES.runs, { connection, prefix })`, `startResultsWorker` and a 60 s `sweepRuns` interval, then listen. Add `src/scripts/openapi.ts` to dump `docs/openapi.json`.
-2. **API tests:** Vitest with Testcontainers (Postgres + Redis) in globalSetup, running migrations. Cover:
-   - the auth flows, with tokens read from the MemoryMailer
-   - CSRF rejections (missing or foreign Origin, non-JSON bodies)
-   - rate limits
-   - **IDOR tests for every owner-scoped endpoint** (a second user gets 404)
-   - version conflict, quotas and the concurrent-run lock
-3. **`apps/exec-adapter`:**
-   - The `ExecutionProvider` interface `{ name, run(req), health() }`.
-   - `DockerSandboxProvider`: compile in one container, run in a fresh one with `--network none`, `--read-only`, tmpfs, `--memory=--memory-swap 256m`, `--pids-limit 64`, `--cpus 1`, `--cap-drop ALL`, `no-new-privileges` and `--user 65534`. Inside: `ulimit -t`, a wall kill via `docker kill`, a 1 MB output kill, and a `__PC_EXIT__ code peak oom_kill` stderr marker. Images: gcc:14, eclipse-temurin:21-jdk, python:3.12-slim, node:24-slim. Refuse it in production.
-   - `Judge0Provider` plus a fake-Judge0 contract test, and the BullMQ worker (posts `started`/`completed` to `run-results`; `internal_error` on the final failed attempt).
-   - `infra/judge0/` compose, a hardened conf and VM steps.
-4. **Web:**
-   - A `/api` proxy in Vite, TanStack Query and an API client.
-   - Auth screens (login, signup, verify, forgot, reset) as lazy routes, plus an Account section in Settings.
-   - Replace `mockRun` in `runCurrent` with POST /runs + polling (guest `X-Device-Id` from Dexie meta).
-   - Tappable compile errors (`file:line[:col]` and Python `line N`) that jump to the line.
-5. **Golden + abuse suites** per language through the Docker provider: hello, stdin echo, CE, RE, TLE, MLE, output limit, fork bomb, infinite output, memory bomb, sleep forever, network attempt, FS write outside the sandbox. Add a p50/p95 timing script (target p95 < 8 s). Then the full gate, STATE/HANDOFF updates and a commit.
+1. Real-device check of Stage 3 (items 14–16) using `pnpm dev` + API + exec-adapter over LAN (see HANDOFF). Then the Judge0 VM sign-off whenever a VM is available.
+2. **Stage 4:** `problems` and `progress` modules:
+   - Drizzle tables problems, tags, problem_tags, test_cases, submissions, submission_results, user_problem_status
+   - A problem import CLI reading `content/problems/<slug>/{statement.md, meta.yaml, tests/}`
+   - 30+ seed problems
+3. **Stage 4:** submissions:
+   - POST /problems/:slug/submissions
+   - the `runBatch` provider path (Judge0 batch; Docker loops), stopping at the first failure
+   - checkers (exact / token / float epsilon) run in our code
+   - verdicts (AC/WA/TLE/MLE/RE/CE/IE); hidden cases never returned
+4. **Stage 4 web:**
+   - problem list with filters and search
+   - statement page with sanitised Markdown (rehype-sanitize)
+   - samples with Copy and "Use as input"
+   - Submit with a verdict sheet, history, solved status
+   - drafts per problem and language (the `drafts` repo already exists)
+5. **Stage 4 sync engine** (Blueprint §14):
+   - `/sync/push` and `/sync/pull?since=`, version + hash, tombstones
+   - conflict sheet (Keep mine / theirs / both)
+   - anonymous → account upload prompt
+   - two-device conflict e2e

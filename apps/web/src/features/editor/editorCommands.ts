@@ -1,7 +1,7 @@
 import { selectAll, selectLine } from '@codemirror/commands';
 import { foldAll, unfoldAll } from '@codemirror/language';
 import { openSearchPanel } from '@codemirror/search';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 
 export type ClipboardResult = 'ok' | 'unavailable';
 
@@ -18,6 +18,22 @@ export const editorCommands = {
   },
   foldAll: (view: EditorView) => foldAll(view),
   unfoldAll: (view: EditorView) => unfoldAll(view),
+
+  /**
+   * Moves the cursor to a 1-based line (and column), centred, and focuses the editor.
+   * Focus comes first: an unfocused CodeMirror doesn't write the DOM selection, so focusing
+   * afterwards would let the browser restore its old caret and CodeMirror would adopt it.
+   */
+  goTo(view: EditorView, line: number, col: number | null = null) {
+    view.focus();
+    const doc = view.state.doc;
+    const target = doc.line(Math.min(Math.max(line, 1), doc.lines));
+    const pos = target.from + Math.min(Math.max((col ?? 1) - 1, 0), target.length);
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+    });
+  },
 
   async copy(view: EditorView): Promise<ClipboardResult> {
     const { from, to } = view.state.selection.main;

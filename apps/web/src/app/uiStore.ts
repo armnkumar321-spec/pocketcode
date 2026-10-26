@@ -1,12 +1,32 @@
 import { create } from 'zustand';
-import type { RunResult } from '../features/console/mockRun';
+import type { Run } from '@pocketcode/shared/api';
 import type { SaveStatus } from '../features/editor/autosave';
 
 export type ConsoleTab = 'input' | 'output' | 'errors';
 export const CONSOLE_SNAP_POINTS = [0.4, 0.9] as const;
 
+/** What the console shows for a finished run (a server run, or a local refusal). */
+export type RunDisplay = Pick<
+  Run,
+  | 'outcome'
+  | 'stdout'
+  | 'stderr'
+  | 'compileOutput'
+  | 'exitCode'
+  | 'timeMs'
+  | 'memoryKb'
+  | 'truncated'
+>;
+
+/**
+ * Which run the console follows. The run's status itself is server state and lives in the
+ * TanStack Query cache under its id (Blueprint §13); only the id is UI state.
+ */
 export type RunState =
-  { status: 'idle' } | { status: 'running' } | { status: 'done'; result: RunResult };
+  | { status: 'idle' }
+  | { status: 'starting' }
+  | { status: 'remote'; id: string; fileName: string }
+  | { status: 'local'; result: RunDisplay; fileName: string };
 
 export interface Toast {
   id: number;

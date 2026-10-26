@@ -1,9 +1,9 @@
 import { useUiStore } from '../../app/uiStore';
+import { ApiError, api } from '../../data/api';
 import type { Translate } from '../../i18n';
 import { editorSession } from '../editor/editorSession';
-import { mockRun, type RunResult } from './mockRun';
 
-/** Runs the file in the editor (mock in Stage 2) and drives the console UI. */
+/** Sends the file in the editor to POST /runs; the console then polls the run by id. */
 export async function runCurrent(t: Translate): Promise<void> {
   const { view, file } = editorSession;
   if (!view || !file) return;
@@ -16,28 +16,44 @@ export async function runCurrent(t: Translate): Promise<void> {
   void editorSession.autosaver.flush();
   ui.setConsoleOpen(true);
   ui.setConsoleTab('output');
-  ui.setRun({ status: 'running' });
 
-  let result: RunResult;
   if (!file.languageId) {
-    result = {
-      outcome: 'compile_error',
-      stdout: '',
-      stderr: '',
-      compileOutput: t('editor.cantRun', { name: file.name }),
-      exitCode: 1,
-      timeMs: 0,
-      mock: true,
-    };
-  } else {
-    result = await mockRun({
-      languageId: file.languageId,
+    ui.setRun({
+      status: 'local',
       fileName: file.name,
-      source: view.state.doc.toString(),
+      result: {
+        outcome: 'compile_error',
+        stdout: '',
+        stderr: '',
+        compileOutput: t('editor.cantRun', { name: file.name }),
+        exitCode: null,
+        timeMs: null,
+        memoryKb: null,
+        truncated: false,
+      },
+    });
+    ui.setConsoleTab('errors');
+    return;
+  }
+
+  ui.setRun({ status: 'starting' });
+  try {
+    const source = view.state.doc.toString();
+    const { id } = await api.createRun({
+      languageId: file.languageId,
+      files: [{ name: file.name, content: source }],
+      entry: file.name,
       stdin: ui.stdin,
     });
+    useUiStore.getState().setRun({ status: 'remote', id, fileName: file.name });
+  } catch (err) {
+    useUiStore.getState().setRun({ status: 'idle' });
+    const message =
+      err instanceof ApiError
+        ? err.code === 'NETWORK'
+          ? t('editor.needsConnection')
+          : err.message
+        : t('console.runFailed');
+    useUiStore.getState().toast({ message });
   }
-  const after = useUiStore.getState();
-  after.setRun({ status: 'done', result });
-  if (result.outcome === 'compile_error') after.setConsoleTab('errors');
 }

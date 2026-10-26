@@ -20,6 +20,16 @@ export function createMetaRepo(db: PocketDB = defaultDb) {
     async setLastOpened(value: LastOpened): Promise<void> {
       await db.meta.put({ key: 'lastOpened', value });
     },
+    /** A random id for this device, created once (guest run quotas, Blueprint §9). */
+    async getDeviceId(): Promise<string> {
+      return db.transaction('rw', db.meta, async () => {
+        const v = (await db.meta.get('deviceId'))?.value;
+        if (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)) return v;
+        const id = crypto.randomUUID();
+        await db.meta.put({ key: 'deviceId', value: id });
+        return id;
+      });
+    },
   };
 }
 

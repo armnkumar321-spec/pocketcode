@@ -14,6 +14,18 @@ import { Button } from '../../ui/Button';
 import { ScreenHeader } from '../../ui/ScreenHeader';
 import { DEFAULT_TOOLBAR_KEY_IDS, TOOLBAR_KEY_META } from '../editor/toolbarKeyMeta';
 import { useInstallPrompt } from '../pwa/installPrompt';
+import { AccountSection } from '../auth/AccountSection';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '../../data/queryClient';
+
+/** Lazy route: the Account section needs the query client, which stays out of the shell. */
+export function SettingsRoute() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <SettingsScreen />
+    </QueryClientProvider>
+  );
+}
 
 const LINE_HEIGHTS = [1.3, 1.45, 1.55, 1.7, 1.9];
 const PREVIEW = 'for (int i = 0; i < n; i++) {\n    sum += a[i];\n}';
@@ -156,6 +168,10 @@ export function SettingsScreen() {
               onChange={(locale: Locale) => void prefsRepo.update({ locale })}
               options={(Object.keys(LOCALE_NAMES) as Locale[]).map((l) => [l, LOCALE_NAMES[l]])}
             />
+          </Group>
+
+          <Group title={t('auth.accountTitle')}>
+            <AccountSection />
           </Group>
 
           <Group title={t('settings.data')}>

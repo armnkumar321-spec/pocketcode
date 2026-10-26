@@ -1,8 +1,13 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import type { RunOutcome } from '@pocketcode/shared/api';
 import { useT } from '../../app/prefs';
 import { useUiStore, type ConsoleTab } from '../../app/uiStore';
 import type { MessageKey } from '../../i18n';
+import { isLocation, splitErrorLocations } from '../../lib/errorLocations';
 import { CloseIcon, PlayIcon } from '../../ui/icons';
+import { editorCommands } from '../editor/editorCommands';
+import { editorSession } from '../editor/editorSession';
+import { useRunView } from './useRunView';
 
 const TABS: { id: ConsoleTab; label: MessageKey }[] = [
   { id: 'input', label: 'console.input' },
@@ -10,23 +15,36 @@ const TABS: { id: ConsoleTab; label: MessageKey }[] = [
   { id: 'errors', label: 'console.errors' },
 ];
 
+const OUTCOME_LABEL: Record<RunOutcome, MessageKey> = {
+  ok: 'console.finished',
+  compile_error: 'console.compileError',
+  runtime_error: 'console.runtimeError',
+  time_limit: 'console.timeLimit',
+  memory_limit: 'console.memoryLimit',
+  output_limit: 'console.outputLimit',
+  internal_error: 'console.internalError',
+};
+
 /**
  * Tabs Input / Output / Errors plus Run and Close. Shared by the phone sheet and the docked
- * panel; `closeButton` lets the sheet use its own Drawer.Close.
+ * panel; `closeButton` lets the sheet use its own Drawer.Close. `onJump` runs after an error
+ * location moved the cursor (the sheet closes itself so the line is visible).
  */
 export function ConsoleBody({
   onRun,
   closeButton,
+  onJump,
 }: {
   onRun: () => void;
   closeButton: (icon: ReactNode) => ReactNode;
+  onJump?: () => void;
 }) {
   const t = useT();
   const tab = useUiStore((s) => s.consoleTab);
   const setTab = useUiStore((s) => s.setConsoleTab);
   const stdin = useUiStore((s) => s.stdin);
   const setStdin = useUiStore((s) => s.setStdin);
-  const run = useUiStore((s) => s.run);
+  const { phase, result, fileName } = useRunView();
   const tabRefs = useRef<Partial<Record<ConsoleTab, HTMLButtonElement | null>>>({});
 
   const onTabKey = (e: KeyboardEvent) => {
@@ -37,8 +55,24 @@ export function ConsoleBody({
     tabRefs.current[next.id]?.focus();
   };
 
-  const result = run.status === 'done' ? run.result : null;
   const errorText = result ? [result.compileOutput, result.stderr].filter(Boolean).join('\n') : '';
+  const jump = (line: number, col: number | null) => {
+    const view = editorSession.view;
+    if (!view) return;
+    onJump?.();
+    // After the sheet has released its focus trap (the next tick), so the editor keeps focus.
+    setTimeout(() => editorCommands.goTo(view, line, col), 0);
+  };
+
+  const meta = result
+    ? [
+        result.outcome ? t(OUTCOME_LABEL[result.outcome]) : null,
+        result.exitCode !== null ? t('console.exit', { code: result.exitCode }) : null,
+        result.timeMs !== null ? `~${result.timeMs} ms` : null,
+        result.memoryKb !== null ? `~${Math.round(result.memoryKb / 1024)} MB` : null,
+        result.truncated ? t('console.truncated') : null,
+      ].filter(Boolean)
+    : [];
 
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
@@ -77,7 +111,7 @@ export function ConsoleBody({
         <button
           type="button"
           onClick={onRun}
-          disabled={run.status === 'running'}
+          disabled={phase === 'running'}
           className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent px-3 text-sm font-semibold text-accent-fg disabled:opacity-60"
         >
           <PlayIcon width={16} height={16} />
@@ -112,16 +146,12 @@ export function ConsoleBody({
         )}
         {tab === 'output' && (
           <div role="tabpanel" id="console-panel-output" aria-labelledby="console-tab-output">
-            {run.status === 'idle' && <p className="text-sm text-muted">{t('console.idle')}</p>}
-            {run.status === 'running' && (
-              <p className="text-sm text-muted">{t('console.running')}</p>
-            )}
+            {phase === 'idle' && <p className="text-sm text-muted">{t('console.idle')}</p>}
+            {phase === 'running' && <p className="text-sm text-muted">{t('console.running')}</p>}
             {result && (
               <>
-                <p className="mb-2 text-xs text-muted">
-                  {t(result.outcome === 'ok' ? 'console.finished' : 'console.failed')} ·{' '}
-                  {t('console.exit', { code: result.exitCode })} · ~{result.timeMs} ms ·{' '}
-                  {t('console.mock')}
+                <p className="mb-2 text-xs text-muted" data-testid="run-meta">
+                  {meta.join(' · ')}
                 </p>
                 <pre
                   className="whitespace-pre-wrap break-words font-mono text-sm"
@@ -136,8 +166,25 @@ export function ConsoleBody({
         {tab === 'errors' && (
           <div role="tabpanel" id="console-panel-errors" aria-labelledby="console-tab-errors">
             {errorText ? (
-              <pre className="whitespace-pre-wrap break-words font-mono text-sm text-danger">
-                {errorText}
+              <pre
+                className="whitespace-pre-wrap break-words font-mono text-sm text-danger"
+                data-testid="errors"
+              >
+                {splitErrorLocations(errorText, fileName ?? '').map((part, i) =>
+                  isLocation(part) ? (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => jump(part.line, part.col)}
+                      className="underline decoration-dotted underline-offset-2"
+                      aria-label={t('console.jumpToLine', { line: part.line })}
+                    >
+                      {part.text}
+                    </button>
+                  ) : (
+                    <span key={i}>{part.text}</span>
+                  ),
+                )}
               </pre>
             ) : (
               <p className="text-sm text-muted">{t('console.noErrors')}</p>

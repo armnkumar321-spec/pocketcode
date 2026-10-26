@@ -107,3 +107,58 @@ export async function createFile(page: Page, name: string) {
 /** The snackbar's Undo (the toolbar has an Undo key too). */
 export const snackbarUndo = (page: Page) =>
   page.locator('[role="status"]').getByRole('button', { name: 'Undo', exact: true });
+
+export interface MockRunResult {
+  outcome: 'ok' | 'compile_error' | 'runtime_error' | 'time_limit';
+  stdout?: string;
+  stderr?: string;
+  compileOutput?: string;
+  exitCode?: number | null;
+}
+
+/**
+ * Stands in for the API's /runs endpoints (the main e2e suite runs without a backend):
+ * POST answers 202, the first poll says "running", the next one returns `result`.
+ * Returns the request bodies the page sent.
+ */
+export async function mockRuns(page: Page, result: MockRunResult) {
+  const sent: unknown[] = [];
+  let polls = 0;
+  const id = '0190c7e2-0000-7000-8000-000000000001';
+  await page.route('**/api/v1/runs', async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202, json: { id, status: 'queued', pollAfterMs: 100 } });
+  });
+  await page.route('**/api/v1/runs/*', async (route) => {
+    polls++;
+    const done = polls >= 2;
+    await route.fulfill({
+      json: {
+        id,
+        languageId: 'cpp17',
+        status: done ? 'completed' : 'running',
+        outcome: done ? result.outcome : null,
+        stdout: done ? (result.stdout ?? '') : '',
+        stderr: done ? (result.stderr ?? '') : '',
+        compileOutput: done ? (result.compileOutput ?? '') : '',
+        exitCode: done ? (result.exitCode ?? (result.outcome === 'ok' ? 0 : 1)) : null,
+        timeMs: done ? 4 : null,
+        memoryKb: done ? 3412 : null,
+        truncated: false,
+        createdAt: new Date().toISOString(),
+        pollAfterMs: done ? null : 100,
+      },
+    });
+  });
+  return sent;
+}
+
+/** Signed-out session for screens that ask /me (no backend in the main suite). */
+export async function mockSignedOut(page: Page) {
+  await page.route('**/api/v1/me', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'UNAUTHENTICATED', message: 'Sign in required' } },
+    }),
+  );
+}

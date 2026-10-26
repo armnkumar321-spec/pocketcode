@@ -36,12 +36,16 @@ export function ConsoleSheet({ onRun }: { onRun: () => void }) {
           className="fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-[var(--radius-sheet)] border-t border-line bg-surface text-fg shadow-2xl outline-none"
           style={{ height: `${SHEET_HEIGHT * 100}dvh` }}
           data-testid="run-console"
+          // Focus goes wherever the user went (e.g. a jumped-to line), not back to the Run button.
+          onCloseAutoFocus={(e) => e.preventDefault()}
         >
           <div className="flex flex-col" style={{ height: visibleHeight }}>
             <Drawer.Handle className="mx-auto my-2 !h-1.5 !w-10 shrink-0 rounded-full !bg-line" />
             <Drawer.Title className="sr-only">{t('console.title')}</Drawer.Title>
             <ConsoleBody
               onRun={onRun}
+              // An error location was tapped: get the sheet out of the way of that line.
+              onJump={() => setOpen(false)}
               closeButton={(icon) => (
                 <Drawer.Close
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted"

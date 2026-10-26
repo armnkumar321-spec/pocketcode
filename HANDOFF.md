@@ -12,14 +12,29 @@ pnpm build                         # production build + shell bundle budget chec
 pnpm e2e                           # Playwright: iPhone SE, Pixel 7, iPad, desktop (builds + previews on :4173)
 ```
 
-Backend (Stage 3, work in progress):
+Full stack locally (Stage 3). Docker Desktop must be running:
 
 ```bash
-docker compose -f infra/docker/compose.yml up -d   # Postgres :54320, Redis :63790 (Docker Desktop must be running)
-pnpm --filter @pocketcode/api db:migrate           # apply drizzle/ migrations
-pnpm --filter @pocketcode/api db:generate          # after editing src/db/schema.ts
-pnpm --filter @pocketcode/api dev                  # once src/main.ts exists (next step in STATE.md)
+docker compose -f infra/docker/compose.yml up -d        # Postgres :54320, Redis :63790
+pnpm --filter @pocketcode/exec-adapter images:pull      # first time: gcc, temurin, python, node images (~3.4 GB)
+pnpm --filter @pocketcode/api dev                       # API on :3000 (applies migrations in dev, prints dev mail links)
+pnpm --filter @pocketcode/exec-adapter dev              # worker, EXECUTION_PROVIDER=docker by default
+pnpm dev                                                # web on :5173, proxies /api → :3000
 ```
+
+Other backend commands:
+
+```bash
+pnpm --filter @pocketcode/api db:generate               # after editing src/db/schema.ts → new SQL in apps/api/drizzle/
+pnpm --filter @pocketcode/api db:migrate                # apply migrations
+pnpm --filter @pocketcode/api openapi                   # regenerate docs/openapi.json
+pnpm --filter @pocketcode/api test                      # integration tests (Testcontainers: needs Docker)
+pnpm --filter @pocketcode/exec-adapter test:golden      # golden + abuse suites (needs the images)
+pnpm --filter @pocketcode/api exec tsx src/scripts/runTimings.ts http://127.0.0.1:3000 4 5   # all languages + p95
+FULLSTACK=1 pnpm --filter @pocketcode/web exec playwright test fullstack                      # real web→API→sandbox e2e
+```
+
+OpenAPI explorer: http://127.0.0.1:3000/api/v1/docs (dev only).
 
 First-time e2e setup: `pnpm --filter @pocketcode/web exec playwright install chromium webkit`.
 
@@ -50,43 +65,68 @@ Backend (`apps/api`): all are optional in dev and validated in `src/platform/con
 | `QUEUE_PREFIX`                | `pc`                                                          | BullMQ key prefix                         |
 | `RESULTS_WORKER`              | `true`                                                        | run the results worker in the API process |
 
-The exec-adapter's vars (`EXECUTION_PROVIDER=docker|judge0`, `JUDGE0_URL`, `JUDGE0_AUTH_TOKEN`, concurrency) arrive with it, per ADR 0002.
+Exec-adapter (`apps/exec-adapter`, validated in `src/main.ts`):
+
+| Var                               | Default (dev)             | Notes                                                               |
+| --------------------------------- | ------------------------- | ------------------------------------------------------------------- |
+| `EXECUTION_PROVIDER`              | `docker`                  | `docker` (dev only, refuses production) or `judge0` (VM) — ADR 0002 |
+| `REDIS_URL`                       | `redis://127.0.0.1:63790` | queue credentials only; never the database                          |
+| `QUEUE_PREFIX`                    | `pc`                      | must match the API                                                  |
+| `CONCURRENCY`                     | `2`                       | Judge0: vCPU − 1                                                    |
+| `JUDGE0_URL`, `JUDGE0_AUTH_TOKEN` | unset                     | required with `judge0`                                              |
+
+Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview proxy sends `/api`.
 
 ## File map
 
-| Path                                                                                    | What                                                                                                          |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `PocketCode-Master-Prompt.md`                                                           | Build rules and stages (read first)                                                                           |
-| `docs/PocketCode_Architecture_Blueprint.pdf`                                            | Source of truth                                                                                               |
-| `docs/adr/`                                                                             | Deviations and notable decisions                                                                              |
-| `packages/shared/src/`                                                                  | `languages.ts` (registry), `limits.ts`, `files.ts` (name rules), `prefs.ts` (zod/mini prefs schema)           |
-| `apps/web/src/main.tsx`                                                                 | Entry: viewport tracker, install-prompt capture, `boot()`, router                                             |
-| `apps/web/src/app/boot.ts`                                                              | DB open/migrate, journal recovery, tombstone purge, prefs, theme                                              |
-| `apps/web/src/app/router.tsx`                                                           | Routes; the editor route is lazy (keeps CodeMirror out of the shell)                                          |
-| `apps/web/src/app/RootLayout.tsx`, `Nav.tsx`                                            | Shell per breakpoint: bottom nav (< 600 px) / rail (≥ 600 px), snackbar, update prompt                        |
-| `apps/web/src/app/PrefsProvider.tsx`, `prefs.ts`                                        | Live prefs from Dexie; `usePrefs()`, `useT()`                                                                 |
-| `apps/web/src/app/uiStore.ts`                                                           | Zustand UI state (save status, console, drawer/pane, toasts)                                                  |
-| `apps/web/src/data/`                                                                    | `db.ts` (Dexie v2 + v1→v2 migration), `*Repo.ts`, `tree.ts`, `journal.ts`, `live.ts` (useLiveQuery)           |
-| `apps/web/src/i18n/`                                                                    | `en.ts` (keys), `hi.ts` (typed to the same keys), `translate`, `relativeTime`                                 |
-| `apps/web/src/lib/`                                                                     | `media.ts` (breakpoints), `visualViewport.ts`, `theme.ts`, `storage.ts`, `iosViewport.ts`, `flushRegistry.ts` |
-| `apps/web/src/ui/`                                                                      | Button, IconButton, Menu (Radix), FormSheet (Vaul), Snackbar, SaveIndicator, icons, `styles.ts`               |
-| `apps/web/src/features/editor/EditorScreen.tsx`                                         | Editor route: top bar, tabs, files drawer/pane, console, menu                                                 |
-| `apps/web/src/features/editor/editorSession.ts`                                         | One EditorView, per-tab EditorState cache (LRU 8), autosave, journal-on-hide                                  |
-| `apps/web/src/features/editor/cm-extensions/`                                           | `setup.ts` (compartments for prefs), `searchPanel.ts`, `wrapIndent.ts`, `theme.ts`, `languages.ts`            |
-| `apps/web/src/features/editor/FilesPanel.tsx`, `FileTabs.tsx`                           | Explorer tree (create/rename/delete with undo), tab strip                                                     |
-| `apps/web/src/features/editor/toolbarKeyMeta.ts`, `toolbarKeys.ts`, `SymbolToolbar.tsx` | Key ids/labels (no CM), key commands, key row                                                                 |
-| `apps/web/src/features/console/`                                                        | `ConsoleBody`, `ConsoleSheet` (phone), `ConsolePanel` (docked), `runCurrent`, `mockRun`                       |
-| `apps/web/src/features/{home,projects,settings,problems,pwa}/`                          | Screens; PWA update prompt and install prompt                                                                 |
-| `apps/web/scripts/check-bundle.mjs`                                                     | Shell JS budget (Blueprint §2)                                                                                |
-| `apps/web/tests/e2e/`                                                                   | `helpers.ts`, `editor.spec.ts`, `projects.spec.ts`, `shell.spec.ts` (axe, overflow, settings, offline)        |
-| `apps/api`, `apps/exec-adapter`                                                         | Placeholders for Stage 3                                                                                      |
-
-Stage 3 files: `apps/api/src/{platform,db,modules}/`, `apps/api/drizzle/`, `packages/shared/src/api/`, `packages/shared/src/jobs.ts`, `infra/docker/compose.yml`.
+| Path                                                                                    | What                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PocketCode-Master-Prompt.md`                                                           | Build rules and stages (read first)                                                                                                                                                       |
+| `docs/PocketCode_Architecture_Blueprint.pdf`                                            | Source of truth                                                                                                                                                                           |
+| `docs/adr/`                                                                             | Deviations and notable decisions                                                                                                                                                          |
+| `packages/shared/src/`                                                                  | `languages.ts` (registry + Judge0 ids), `limits.ts` (file/run limits, quotas), `files.ts`, `prefs.ts` + `forms.ts` (zod/mini), `jobs.ts` (queue contract), `api/` (full-Zod API contract) |
+| `apps/web/src/main.tsx`                                                                 | Entry: viewport tracker, install-prompt capture, `boot()`, router                                                                                                                         |
+| `apps/web/src/app/boot.ts`                                                              | DB open/migrate, journal recovery, tombstone purge, prefs, theme                                                                                                                          |
+| `apps/web/src/app/router.tsx`                                                           | Routes; the editor route is lazy (keeps CodeMirror out of the shell)                                                                                                                      |
+| `apps/web/src/app/RootLayout.tsx`, `Nav.tsx`                                            | Shell per breakpoint: bottom nav (< 600 px) / rail (≥ 600 px), snackbar, update prompt                                                                                                    |
+| `apps/web/src/app/PrefsProvider.tsx`, `prefs.ts`                                        | Live prefs from Dexie; `usePrefs()`, `useT()`                                                                                                                                             |
+| `apps/web/src/app/uiStore.ts`                                                           | Zustand UI state (save status, console, drawer/pane, toasts)                                                                                                                              |
+| `apps/web/src/data/`                                                                    | `db.ts` (Dexie v2 + v1→v2 migration), `*Repo.ts`, `tree.ts`, `journal.ts`, `live.ts` (useLiveQuery)                                                                                       |
+| `apps/web/src/i18n/`                                                                    | `en.ts` (keys), `hi.ts` (typed to the same keys), `translate`, `relativeTime`                                                                                                             |
+| `apps/web/src/lib/`                                                                     | `media.ts` (breakpoints), `visualViewport.ts`, `theme.ts`, `storage.ts`, `iosViewport.ts`, `flushRegistry.ts`                                                                             |
+| `apps/web/src/ui/`                                                                      | Button, IconButton, Menu (Radix), FormSheet (Vaul), Snackbar, SaveIndicator, icons, `styles.ts`                                                                                           |
+| `apps/web/src/features/editor/EditorScreen.tsx`                                         | Editor route: top bar, tabs, files drawer/pane, console, menu                                                                                                                             |
+| `apps/web/src/features/editor/editorSession.ts`                                         | One EditorView, per-tab EditorState cache (LRU 8), autosave, journal-on-hide                                                                                                              |
+| `apps/web/src/features/editor/cm-extensions/`                                           | `setup.ts` (compartments for prefs), `searchPanel.ts`, `wrapIndent.ts`, `theme.ts`, `languages.ts`                                                                                        |
+| `apps/web/src/features/editor/FilesPanel.tsx`, `FileTabs.tsx`                           | Explorer tree (create/rename/delete with undo), tab strip                                                                                                                                 |
+| `apps/web/src/features/editor/toolbarKeyMeta.ts`, `toolbarKeys.ts`, `SymbolToolbar.tsx` | Key ids/labels (no CM), key commands, key row                                                                                                                                             |
+| `apps/web/src/features/console/`                                                        | `ConsoleBody` (tappable errors), `ConsoleSheet` (phone), `ConsolePanel` (docked), `runCurrent` (POST /runs), `useRunView` (TanStack Query polling)                                        |
+| `apps/web/src/features/auth/`                                                           | `AuthScreens` (lazy: sign in/up, verify, forgot, reset), `AccountSection`, `session.ts` (useMe, safeNext)                                                                                 |
+| `apps/web/src/data/api.ts`, `queryClient.ts`                                            | The only server access (typed, ApiError); query client (lazy chunks only)                                                                                                                 |
+| `apps/web/src/lib/errorLocations.ts`                                                    | Parses gcc/javac/node/python error locations into tappable parts                                                                                                                          |
+| `apps/web/src/features/{home,projects,settings,problems,pwa}/`                          | Screens; PWA update prompt and install prompt                                                                                                                                             |
+| `apps/web/scripts/check-bundle.mjs`                                                     | Shell JS budget (Blueprint §2)                                                                                                                                                            |
+| `apps/web/tests/e2e/`                                                                   | `helpers.ts` (incl. `mockRuns`), `editor`, `projects`, `shell` (axe, overflow, settings, offline), `fullstack` (FULLSTACK=1)                                                              |
+| `apps/api/src/app.ts`, `main.ts`, `runtime.ts`                                          | `buildApp(deps)` (plugins, CSRF, sessions, OpenAPI, routes); process entry; real deps                                                                                                     |
+| `apps/api/src/platform/`                                                                | config, crypto, errors (one shape), csrf, session, mailer, audit, redis                                                                                                                   |
+| `apps/api/src/db/` + `apps/api/drizzle/`                                                | Drizzle schema, client, migrator; SQL migrations                                                                                                                                          |
+| `apps/api/src/modules/{auth,users,projects,execution}/`                                 | routes + service/repo; `execution/resultsWorker.ts`, `quota.ts`, `languages.ts`                                                                                                           |
+| `apps/api/test/`                                                                        | Testcontainers globalSetup, `helpers.ts` (Client with cookie jar), auth/projects(IDOR)/execution/openapi tests                                                                            |
+| `apps/api/src/scripts/`                                                                 | `openapi.ts`, `runTimings.ts` (all languages + p95)                                                                                                                                       |
+| `apps/exec-adapter/src/`                                                                | `provider.ts` (interface), `docker/` (sandbox provider, languages, proc), `judge0/`, `worker.ts`, `main.ts`                                                                               |
+| `apps/exec-adapter/test/`                                                               | golden, abuse, Judge0 contract (fake server), worker                                                                                                                                      |
+| `infra/docker/compose.yml`, `infra/judge0/`                                             | Local Postgres + Redis; Judge0 VM compose, hardened conf, setup + sign-off steps                                                                                                          |
+| `docs/openapi.json`                                                                     | Generated API description                                                                                                                                                                 |
 
 ## Gotchas
 
 - **Docker Desktop must be running** for Postgres and Redis (`open -a Docker`). Judge0 cannot run on this Mac (ADR 0002).
 - **pnpm 12 blocks install scripts.** Allowed ones are listed under `allowBuilds` in `pnpm-workspace.yaml`. Add a package there only if it really needs its script.
+- **Web bundle vs Zod:** the web app may import only _types_ from `@pocketcode/shared/api`. Runtime schemas it needs live in zod/mini (`prefs.ts`, `forms.ts`); importing full-Zod schemas into any web chunk hoists Zod core into the shell (+10 KB, seen in Stage 3).
+- **Unique violations** come wrapped in `DrizzleQueryError`; look for code `23505` along `err.cause` (see `projects/routes.ts`).
+- **CodeMirror focus before selection:** focus the view first, then dispatch the selection (`editorCommands.goTo`). Otherwise the browser restores its old DOM caret on focus and CodeMirror adopts it.
+- **Rate limits in dev:** behind the Vite proxy every browser is 127.0.0.1; the full-stack e2e resets `pc:rl:*` / `q:run:*` / `lock:run:*` in the dev Redis first.
+- **Docker sandbox** writes each job to a temp dir under `os.tmpdir()` (shared with Docker Desktop by default). Runs use `--user 65534`, so files are written 0644 in a 0777 dir.
 - **Drizzle uses `casing: 'snake_case'`** in both `drizzle.config.ts` and `db/client.ts`. Keep them in sync, or column names break.
 
 - **CodeMirror stays out of the shell bundle.** Import `@codemirror/*` only under `features/editor/` and `features/console/runCurrent.ts`. Shell code that needs the editor goes through `lib/flushRegistry.ts`. `pnpm build` fails above 200 KB gz (it was 187 KiB at the end of Stage 2).

@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { DISPLAY_NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from '../forms';
 import { timestampSchema } from './common';
 
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
 /** NIST 800-63B style: length over composition rules. */
-export const passwordSchema = z.string().min(10).max(128);
+export const passwordSchema = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 
 export const signupBody = z.object({
   email: emailSchema,
   password: passwordSchema,
-  displayName: z.string().trim().min(1).max(60).optional(),
+  displayName: z.string().trim().min(1).max(DISPLAY_NAME_MAX).optional(),
 });
 export const loginBody = z.object({ email: emailSchema, password: z.string().min(1).max(128) });
 export const tokenBody = z.object({ token: z.string().min(20).max(200) });

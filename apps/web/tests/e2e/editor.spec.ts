@@ -4,6 +4,7 @@ import {
   currentFileId,
   docEnd,
   editor,
+  mockRuns,
   press,
   storedFile,
   typeOnNewLine,
@@ -107,25 +108,38 @@ test('find and replace', async ({ page }) => {
   await expect(editor(page)).toContainText('std::cin >> a >> b;');
 });
 
-test('mock run shows output, compile errors, and needs a connection', async ({ page, context }) => {
+test('run sends the file, shows output, and needs a connection', async ({ page, context }) => {
+  const sent = await mockRuns(page, { outcome: 'ok', stdout: '5\n' });
   await press(page, page.getByRole('button', { name: 'Run', exact: true }));
   const consoleEl = page.getByTestId('run-console');
-  await expect(consoleEl.getByTestId('stdout')).toContainText('no code was executed');
+  await expect(consoleEl.getByTestId('stdout')).toHaveText('5\n');
+  await expect(consoleEl.getByTestId('run-meta')).toContainText('Finished');
+  expect(sent[0]).toMatchObject({
+    languageId: 'cpp17',
+    entry: 'main.cpp',
+    files: [{ name: 'main.cpp' }],
+  });
   await press(page, consoleEl.getByRole('button', { name: 'Close console' }));
   await expect(consoleEl).toHaveCount(0);
-
-  await editor(page).click();
-  await docEnd(page);
-  await typeOnNewLine(page, '// MOCK_COMPILE_ERROR');
-  await press(page, page.getByRole('button', { name: 'Run', exact: true }));
-  await expect(consoleEl.getByRole('tab', { name: /Errors/ })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await expect(consoleEl.getByRole('tabpanel')).toContainText('main.cpp:11:1: error');
-  await press(page, consoleEl.getByRole('button', { name: 'Close console' }));
 
   await context.setOffline(true);
   await expect(page.getByRole('button', { name: /Needs connection/ })).toBeVisible();
   await expect(page.getByTestId('save-status')).toContainText('Offline');
+});
+
+test('compile errors are tappable and jump to the line', async ({ page }) => {
+  await mockRuns(page, {
+    outcome: 'compile_error',
+    compileOutput:
+      "main.cpp: In function 'int main()':\nmain.cpp:6:5: error: 'cinn' was not declared in this scope",
+  });
+  await press(page, page.getByRole('button', { name: 'Run', exact: true }));
+  const consoleEl = page.getByTestId('run-console');
+  await expect(consoleEl.getByRole('tab', { name: /Errors/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await press(page, consoleEl.getByRole('button', { name: 'Go to line 6' }));
+  await expect(page.locator('.cm-activeLine')).toHaveText('    cin >> a >> b;');
+  await expect(editor(page)).toBeFocused();
 });

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { createProject, editor, press } from './helpers';
+import { createProject, editor, mockRuns, mockSignedOut, press } from './helpers';
 
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -29,6 +29,8 @@ test('every screen passes axe, has no horizontal overflow, and the right navigat
   await expectNoAxeViolations(page);
   await expectNoHorizontalOverflow(page);
 
+  await mockRuns(page, { outcome: 'ok', stdout: '5\n' });
+  await mockSignedOut(page);
   await press(page, page.getByRole('button', { name: 'Run', exact: true }));
   await expect(page.getByTestId('run-console').getByTestId('stdout')).toBeVisible();
   await expectNoAxeViolations(page);

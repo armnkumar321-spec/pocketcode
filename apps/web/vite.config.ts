@@ -36,10 +36,15 @@ export default defineConfig({
       workbox: {
         // Precache the shell and every lazily loaded language chunk so editing works offline.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The API is never served from the cache (Blueprint §14): runs and auth need the network.
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],
   build: {
     target: 'es2022',
   },
+  // Same-origin API in dev and preview (cookies stay SameSite=Lax; production serves both from one domain).
+  server: { proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:3000' } } },
+  preview: { proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:3000' } } },
 });

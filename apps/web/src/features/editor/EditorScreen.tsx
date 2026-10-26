@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Drawer } from 'vaul';
 import { getLanguage } from '@pocketcode/shared';
@@ -23,6 +24,8 @@ import { SaveIndicator } from '../../ui/SaveIndicator';
 import { ConsolePanel } from '../console/ConsolePanel';
 import { ConsoleSheet } from '../console/ConsoleSheet';
 import { runCurrent } from '../console/runCurrent';
+import { useRunView } from '../console/useRunView';
+import { queryClient } from '../../data/queryClient';
 import { flushOnHide } from './autosave';
 import { setSearchLabels } from './cm-extensions/setup';
 import { editorCommands } from './editorCommands';
@@ -56,7 +59,7 @@ export function EditorScreen() {
   const shown = fileId && loaded?.id === fileId ? loaded : null;
 
   const consoleOpen = useUiStore((s) => s.consoleOpen);
-  const run = useUiStore((s) => s.run);
+  const runView = useRunView();
   const drawerOpen = useUiStore((s) => s.filesDrawerOpen);
   const setDrawerOpen = useUiStore((s) => s.setFilesDrawerOpen);
   const treePaneOpen = useUiStore((s) => s.treePaneOpen);
@@ -228,7 +231,7 @@ export function EditorScreen() {
           <button
             type="button"
             onClick={onRun}
-            disabled={!shown || run.status === 'running'}
+            disabled={!shown || runView.phase === 'running'}
             aria-label={
               online ? t('editor.run') : `${t('editor.run')}: ${t('editor.needsConnection')}`
             }
@@ -326,13 +329,22 @@ export function EditorScreen() {
       ) : null}
 
       <p className="sr-only" aria-live="polite">
-        {run.status === 'running'
+        {runView.phase === 'running'
           ? t('announce.running')
-          : run.status === 'done'
-            ? t(run.result.outcome === 'ok' ? 'announce.finished' : 'announce.failed')
+          : runView.phase === 'done'
+            ? t(runView.result?.outcome === 'ok' ? 'announce.finished' : 'announce.failed')
             : ''}
       </p>
     </div>
+  );
+}
+
+/** The routed component: server state (runs) needs the query client, loaded with this chunk. */
+export function EditorRoute() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <EditorScreen />
+    </QueryClientProvider>
   );
 }
 
