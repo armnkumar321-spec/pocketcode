@@ -1,0 +1,121 @@
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import { sql } from 'drizzle-orm';
+import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  jsonSchemaTransform,
+  jsonSchemaTransformObject,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import type { Deps } from './deps';
+import { authRoutes } from './modules/auth/routes';
+import { executionRoutes } from './modules/execution/routes';
+import { projectRoutes } from './modules/projects/routes';
+import { userRoutes } from './modules/users/routes';
+import { registerCsrfGuard } from './platform/csrf';
+import { registerErrorHandling } from './platform/errors';
+import { registerSessions } from './platform/session';
+
+export const API_PREFIX = '/api/v1';
+
+/** stdin (1 MB) + source (64 KB) + JSON overhead. */
+const BODY_LIMIT = 1.5 * 1024 * 1024;
+
+export async function buildApp(
+  deps: Deps,
+  opts: { logger?: boolean | object } = {},
+): Promise<FastifyInstance> {
+  const { config } = deps;
+  const app = Fastify({
+    logger: opts.logger ?? {
+      level: config.LOG_LEVEL,
+      redact: ['req.headers.cookie', 'req.headers.authorization'],
+    },
+    trustProxy: config.TRUST_PROXY,
+    bodyLimit: BODY_LIMIT,
+    // Fastify's request logs carry method/url/status only; bodies (user code) are never logged.
+  });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  // JSON-only bodies (CSRF defence, Blueprint §15): no text/plain or form parsers.
+  app.removeContentTypeParser('text/plain');
+
+  registerErrorHandling(app);
+  // The API serves JSON only; the web host sets the page CSP (Stage 5).
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cookie);
+  await app.register(rateLimit, {
+    global: false,
+    redis: deps.redis,
+    nameSpace: `${config.QUEUE_PREFIX}:rl:`,
+  });
+  registerCsrfGuard(app, config.APP_ORIGINS);
+  registerSessions(app, deps.db, config);
+
+  await app.register(swagger, {
+    openapi: {
+      info: { title: 'PocketCode API', version: '1.0.0' },
+      servers: [{ url: '/' }],
+      components: {
+        securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'pc_session' } },
+      },
+    },
+    transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
+  });
+  if (config.NODE_ENV !== 'production')
+    await app.register(swaggerUi, { routePrefix: `${API_PREFIX}/docs` });
+
+  const r = app.withTypeProvider<ZodTypeProvider>();
+  r.get(
+    '/health',
+    { schema: { hide: true, response: { 200: z.object({ status: z.literal('ok') }) } } },
+    async () => ({
+      status: 'ok' as const,
+    }),
+  );
+  r.get(
+    '/ready',
+    {
+      schema: {
+        hide: true,
+        response: {
+          200: z.object({ db: z.boolean(), redis: z.boolean() }),
+          503: z.object({ db: z.boolean(), redis: z.boolean() }),
+        },
+      },
+    },
+    async (_request, reply) => {
+      const [db, redis] = await Promise.all([
+        deps.db.execute(sql`select 1`).then(
+          () => true,
+          () => false,
+        ),
+        deps.redis.ping().then(
+          (p) => p === 'PONG',
+          () => false,
+        ),
+      ]);
+      return reply.status(db && redis ? 200 : 503).send({ db, redis });
+    },
+  );
+
+  await app.register(
+    async (api) => {
+      await authRoutes(api, deps);
+      await userRoutes(api, deps);
+      await projectRoutes(api, deps);
+      await executionRoutes(api, deps);
+    },
+    { prefix: API_PREFIX },
+  );
+
+  await app.ready();
+  return app;
+}

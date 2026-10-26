@@ -58,14 +58,15 @@ function checkName(name: string) {
   if (error) throw errors.validation('Invalid name', [{ path: '/name', message: error }]);
 }
 
-/** Postgres unique_violation on the live-name index → 409 instead of 500. */
+/**
+ * Postgres unique_violation (23505) → 409 instead of 500. Drizzle wraps driver errors in a
+ * DrizzleQueryError, so the code is looked up along the `cause` chain.
+ */
 function isUniqueViolation(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    (err as { code: string }).code === '23505'
-  );
+  for (let e = err; typeof e === 'object' && e !== null; e = (e as { cause?: unknown }).cause) {
+    if ((e as { code?: unknown }).code === '23505') return true;
+  }
+  return false;
 }
 
 export async function projectRoutes(app: FastifyInstance, { db }: Deps) {
