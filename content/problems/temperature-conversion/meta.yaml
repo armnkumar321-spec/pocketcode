@@ -1,0 +1,8 @@
+title: Temperature Conversion
+difficulty: easy
+tags: [math, floating-point]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: float
+status: published
+floatEpsilon: 1.0e-6

@@ -147,30 +147,33 @@ New in Stage 3:
 15. **Real Run from a phone** over LAN: run C++, then tap an error location. The sheet closes, the cursor lands on the line, and the keyboard opens.
 16. **Run while offline:** "Needs connection", nothing queued.
 
-## In progress
+## In progress (Stage 4 started, WIP checkpoint)
 
-- Nothing. Stage 3 is committed.
+- **Done:**
+  - `packages/shared/src/checkers.ts`: exact / token / float-epsilon checkers, 8 tests.
+  - `content/problems/_build/build.py`: **37 original problems** (20 easy, 13 medium, 4 hard) with statements, samples, seeded generators and reference solutions. 240 tests in total.
+  - Output: `content/problems/<slug>/{meta.yaml, statement.md, tests/}`.
+  - `tests/` folders are git-ignored (about 67 MB). Rebuild with `python3 -I content/problems/_build/build.py` (deterministic).
+- Lint, typecheck and unit tests were green at the last Stage 3 commit. Only shared checkers and content were added since.
 
 ## Next 5 steps
 
-1. Real-device check of Stage 3 (items 14–16) using `pnpm dev` + API + exec-adapter over LAN (see HANDOFF). Then the Judge0 VM sign-off whenever a VM is available.
-2. **Stage 4:** `problems` and `progress` modules:
-   - Drizzle tables problems, tags, problem_tags, test_cases, submissions, submission_results, user_problem_status
-   - A problem import CLI reading `content/problems/<slug>/{statement.md, meta.yaml, tests/}`
-   - 30+ seed problems
-3. **Stage 4:** submissions:
-   - POST /problems/:slug/submissions
-   - the `runBatch` provider path (Judge0 batch; Docker loops), stopping at the first failure
-   - checkers (exact / token / float epsilon) run in our code
-   - verdicts (AC/WA/TLE/MLE/RE/CE/IE); hidden cases never returned
-4. **Stage 4 web:**
-   - problem list with filters and search
-   - statement page with sanitised Markdown (rehype-sanitize)
-   - samples with Copy and "Use as input"
-   - Submit with a verdict sheet, history, solved status
-   - drafts per problem and language (the `drafts` repo already exists)
-5. **Stage 4 sync engine** (Blueprint §14):
-   - `/sync/push` and `/sync/pull?since=`, version + hash, tombstones
+1. **DB (API):** add Drizzle tables, then `db:generate` and a migration.
+   - Tables: problems (slug, title, statement_md, input_format, output_format, constraints_md, difficulty, time_limit_ms, memory_limit_kb, checker, float_epsilon, status, search tsvector + GIN), tags, problem_tags, test_cases (ordinal, is_sample, input, expected_output), submissions (verdict enum queued/running/AC/WA/TLE/MLE/RE/CE/IE, passed/total, max time/memory, first failed ordinal + is_sample), submission_results, user_problem_status.
+   - Plus `seq` columns on projects/files and a `sync_seq` sequence for sync.
+2. **Import CLI:** `apps/api/src/scripts/importProblems.ts` reads `content/problems/*` (meta.yaml via the `yaml` package; statement.md split on `## Input/Output/Constraints`; `sample-NN` files are samples). It upserts by slug and replaces test cases in a transaction.
+3. **API:**
+   - GET /problems (q, tags, difficulty, status, cursor) and GET /problems/:slug (samples only, **never hidden tests**).
+   - POST /problems/:slug/submissions: a `submit` job carrying the tests; the exec-adapter's `runBatch` compiles once, runs each test, checks with the shared checkers and stops at the first non-AC.
+   - GET /submissions/:id and /submissions?problem=, GET /me/progress.
+   - Tests that verify hidden data never appears in any response.
+4. **Web:**
+   - Problems list (filters, search) and a problem page (Statement | Code | Submissions), with Markdown sanitised by rehype-sanitize.
+   - Samples with Copy and "Use as input".
+   - Drafts per problem and language: generalise `editorSession` to a doc store with `draft:` ids.
+   - Submit with a verdict sheet, history, solved badges.
+5. **Sync engine** (Blueprint §14):
+   - push/pull with version + hash, tombstones
    - conflict sheet (Keep mine / theirs / both)
    - anonymous → account upload prompt
-   - two-device conflict e2e
+   - two-device e2e

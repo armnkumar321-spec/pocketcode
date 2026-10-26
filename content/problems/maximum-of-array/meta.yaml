@@ -1,0 +1,7 @@
+title: Maximum of an Array
+difficulty: easy
+tags: [arrays, basics]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

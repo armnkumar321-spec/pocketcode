@@ -1,0 +1,7 @@
+title: Number of Islands
+difficulty: medium
+tags: [graphs, dfs, grids]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

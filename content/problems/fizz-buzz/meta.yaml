@@ -1,0 +1,7 @@
+title: Fizz Buzz
+difficulty: easy
+tags: [basics, loops]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

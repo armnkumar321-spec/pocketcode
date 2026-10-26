@@ -1,0 +1,7 @@
+title: Best Time to Trade
+difficulty: easy
+tags: [arrays, greedy]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

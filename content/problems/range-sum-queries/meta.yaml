@@ -1,0 +1,7 @@
+title: Range Sum Queries
+difficulty: medium
+tags: [prefix-sums, arrays]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

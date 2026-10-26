@@ -1,0 +1,7 @@
+title: Running Total
+difficulty: easy
+tags: [arrays, prefix-sums]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

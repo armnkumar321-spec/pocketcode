@@ -1,0 +1,7 @@
+title: Two Sum
+difficulty: medium
+tags: [hashing, arrays]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

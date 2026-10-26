@@ -1,0 +1,7 @@
+title: Binary to Decimal
+difficulty: easy
+tags: [math, strings]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

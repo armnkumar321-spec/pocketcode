@@ -1,0 +1,7 @@
+title: Coin Change Ways
+difficulty: medium
+tags: [dp]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

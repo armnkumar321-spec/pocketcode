@@ -1,0 +1,7 @@
+title: Transpose a Matrix
+difficulty: easy
+tags: [arrays, matrices]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: token
+status: published

@@ -1,0 +1,7 @@
+title: Grid Paths
+difficulty: medium
+tags: [dp, grids]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

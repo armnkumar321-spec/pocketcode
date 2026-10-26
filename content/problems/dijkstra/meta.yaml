@@ -1,0 +1,7 @@
+title: Cheapest Route
+difficulty: hard
+tags: [graphs, shortest-paths]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: token
+status: published

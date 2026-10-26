@@ -1,0 +1,7 @@
+title: Balanced Brackets
+difficulty: easy
+tags: [stacks, strings]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

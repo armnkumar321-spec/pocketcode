@@ -1,0 +1,7 @@
+title: Merge Intervals
+difficulty: medium
+tags: [sorting, intervals]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

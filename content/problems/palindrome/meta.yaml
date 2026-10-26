@@ -1,0 +1,7 @@
+title: Palindrome Check
+difficulty: easy
+tags: [strings, two-pointers]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

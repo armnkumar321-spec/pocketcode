@@ -1,0 +1,7 @@
+title: Count Inversions
+difficulty: hard
+tags: [sorting, divide-and-conquer]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

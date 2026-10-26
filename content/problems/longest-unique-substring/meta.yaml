@@ -1,0 +1,7 @@
+title: Longest Substring Without Repeats
+difficulty: medium
+tags: [strings, sliding-window]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published

@@ -1,0 +1,7 @@
+title: Count the Vowels
+difficulty: easy
+tags: [strings, basics]
+timeLimitMs: 2000
+memoryLimitKb: 262144
+checker: exact
+status: published
