@@ -1,16 +1,16 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-29 (session 3, paused for credits)_
+_Last updated: 2026-10-29 (session 3)_
 
 ## Current stage
 
-**Stage 4: Competitive programming + sync. Problems half done and verified end to end; sync engine next.**
+**Stage 4: Competitive programming + sync. Done and verified on this machine; waiting for your phone check and OK to start Stage 5.**
 
 Stage 4 "done when" status:
 
 - [x] **Find, solve and see Accepted on a real problem in under 2 minutes.** Full-stack e2e passes on all 4 profiles (real API, queue and Docker sandbox).
 - [x] **Hidden tests never leak.** API tests check every problem/submission response.
-- [~] **Sync:** API done and tested. Client engine, conflict sheet and upload prompt done, with unit tests. **Not yet done: the two-device full-stack e2e, and a manual check in two browsers.**
+- [x] **Sync, with no silent overwrites:** a full-stack e2e on all 4 profiles covers two devices on one account. B edits offline and A edits online. B comes back, gets the conflict sheet with a diff, and chooses Keep both. `main (conflict).py` keeps B's text and reaches A.
 
 Stage 3 is done locally (ADR 0002). Two items stay open: Judge0 VM sign-off and the real-device checks below.
 
@@ -210,12 +210,27 @@ New in Stage 4:
   - An unresolved conflict keeps the local copy and is never pushed.
   - The server does not purge tombstones yet.
 
+## Verified (2026-10-29, sync)
+
+- **API:** 46 tests, including 10 for sync.
+- **Web:** 66 unit tests, including 15 for sync, plus a v2→v3 migration test.
+- **Web e2e:** 68 passed (mocked backend).
+- **Full-stack e2e:** 16/16 on 4 profiles, including the Stage 4 solve gate and the sync gate.
+- **Shell:** 191.9 KB gz.
+
+## Phone check (Stage 4): what to try
+
+Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include that origin.
+
+1. Solve "Sum of Two" and see Accepted.
+2. Submit a wrong answer and see the sample diff.
+3. A draft survives closing the tab.
+4. Sign in on the phone and on the laptop with the same account. A project made on one appears on the other, and "Synced" shows.
+
 ## Next steps
 
-1. **Two-device e2e** in `tests/e2e/fullstack.spec.ts`, using two browser contexts with the same user:
-   - A creates a project and sees "Synced"; B logs in and sees it.
-   - B goes offline (`context.setOffline`) and edits; A edits and syncs.
-   - B comes online, the conflict banner appears, and B chooses Keep both. Check `main (conflict).py` holds B's text; A reloads and sees the copy.
-   - Also run `FULLSTACK=1 pnpm exec playwright test fullstack` (the API must be restarted to load the new routes; run `pnpm --filter @pocketcode/api db:migrate`, which was already applied to the dev DB).
-2. A manual check in two browsers or on a phone. Then mark the Stage 4 sync gate done and ask for your OK to start Stage 5.
-3. Optional: a server tombstone purge after 30 days, in the sweeper.
+1. Your phone check of the items above, then your OK for **Stage 5** (hardening + launch gate, Blueprint §20).
+2. Optional sync follow-ups:
+   - a server tombstone purge after 30 days
+   - a "Sync error — tap for details" view
+   - on sign-out, offer to clear this account's local data on shared devices

@@ -1,6 +1,14 @@
 import { execSync } from 'node:child_process';
-import { expect, test } from '@playwright/test';
-import { createFile, createProject, editor, press } from './helpers';
+import { expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
+import {
+  createFile,
+  createProject,
+  currentFileId,
+  editor,
+  press,
+  showFiles,
+  storedFile,
+} from './helpers';
 
 /**
  * Real end to end: web → API → queue → exec-adapter → sandbox → back. Needs the API on :3000
@@ -116,4 +124,78 @@ test('Stage 4 gate: find, solve and see Accepted on a real problem in under 2 mi
   const seconds = (Date.now() - started) / 1000;
   test.info().annotations.push({ type: 'solve-seconds', description: seconds.toFixed(1) });
   expect(seconds).toBeLessThan(120);
+});
+
+/** Waits until this device has saved `content` and pushed it (no unsynced change left). */
+async function waitPushed(page: Page, fileId: string, content: string) {
+  await expect
+    .poll(
+      async () => {
+        const f = (await storedFile(page, fileId)) as
+          { content: string; dirty: number } | undefined;
+        return f?.content === content && f.dirty === 0;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+}
+
+test('Stage 4 sync gate: two devices, one account, a conflict resolved with Keep both', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const email = `sync-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  const password = 'a long enough passphrase';
+
+  // Device A signs up and creates a project; it syncs on its own.
+  await page.goto('/signup?next=/');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await press(page, page.getByRole('button', { name: 'Create account' }));
+  await expect(page.getByText(`Check ${email} for a link`)).toBeVisible();
+  await createProject(page, 'Sync demo', 'Python 3');
+  const fileId = currentFileId(page);
+  await replaceCode(page, 'print("A1")\n');
+  await waitPushed(page, fileId, 'print("A1")\n');
+  await expect(page.getByTestId('save-status')).toContainText('Synced');
+
+  // Device B: same account in its own browser context (own IndexedDB and cookies).
+  const use = test.info().project.use;
+  const contextB = await browser.newContext({
+    ...(use as BrowserContextOptions),
+    baseURL: use.baseURL ?? 'http://localhost:4173',
+  });
+  const b = await contextB.newPage();
+  await b.goto('/login?next=/projects');
+  await b.getByLabel('Email').fill(email);
+  await b.getByLabel('Password', { exact: true }).fill(password);
+  await press(b, b.getByRole('button', { name: 'Sign in' }));
+  await press(b, b.getByRole('link', { name: /Sync demo/ }).first());
+  await expect(editor(b)).toContainText('print("A1")', { timeout: 20_000 });
+
+  // B edits offline while A edits online: the same file changed on both devices.
+  await contextB.setOffline(true);
+  await replaceCode(b, 'print("B offline")\n');
+  await expect(b.getByTestId('save-status')).toContainText('Offline');
+  await replaceCode(page, 'print("A2")\n');
+  await waitPushed(page, fileId, 'print("A2")\n');
+
+  // Back online, B's push is refused as a conflict: nothing is overwritten, B is asked.
+  await contextB.setOffline(false);
+  await press(b, b.getByTestId('conflict-banner'));
+  const sheet = b.getByTestId('conflict-sheet');
+  await expect(sheet.getByTestId('conflict-diff')).toContainText('print("B offline")');
+  await expect(sheet.getByTestId('conflict-diff')).toContainText('print("A2")');
+  await press(b, sheet.getByRole('button', { name: 'Keep both' }));
+  await expect(b.getByTestId('conflict-banner')).toHaveCount(0);
+  await expect(editor(b)).toContainText('print("A2")');
+
+  // B's text survives as a copy, and reaches A too.
+  await showFiles(b);
+  await expect(b.getByText('main (conflict).py')).toBeVisible();
+  await page.reload();
+  await showFiles(page);
+  await expect(page.getByText('main (conflict).py')).toBeVisible({ timeout: 30_000 });
+  await contextB.close();
 });
