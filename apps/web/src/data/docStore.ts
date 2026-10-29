@@ -15,10 +15,19 @@ export interface EditorDoc {
   cursor: number;
   scrollTop: number;
   updatedAt: number;
+  /** Project files only: which pulled server text the editor loaded (see FileRecord.remoteRev). */
+  remoteRev?: number | undefined;
 }
 
 export interface DocStore {
   get(id: string): Promise<EditorDoc | undefined>;
-  saveContent(id: string, content: string, cursor: number, updatedAt?: number): Promise<Result>;
+  /** `baseRev`: the `remoteRev` the editor loaded; a mismatch saves as a conflict (files only). */
+  saveContent(
+    id: string,
+    content: string,
+    cursor: number,
+    updatedAt?: number,
+    baseRev?: number,
+  ): Promise<Result>;
   saveViewState(id: string, cursor: number, scrollTop: number): Promise<void>;
 }

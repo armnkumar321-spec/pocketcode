@@ -12,6 +12,12 @@ function isLastOpened(v: unknown): v is LastOpened {
   return typeof o.projectId === 'string' && (o.fileId === null || typeof o.fileId === 'string');
 }
 
+/** The signed-in account that new projects belong to (set by the sync engine), or null. */
+export async function readAccountId(db: PocketDB): Promise<string | null> {
+  const v = (await db.meta.get('account'))?.value;
+  return typeof v === 'string' ? v : null;
+}
+
 export function createMetaRepo(db: PocketDB = defaultDb) {
   return {
     async getLastOpened(): Promise<LastOpened | null> {
@@ -20,6 +26,11 @@ export function createMetaRepo(db: PocketDB = defaultDb) {
     },
     async setLastOpened(value: LastOpened): Promise<void> {
       await db.meta.put({ key: 'lastOpened', value });
+    },
+    getAccountId: () => readAccountId(db),
+    async setAccountId(userId: string | null): Promise<void> {
+      if (userId) await db.meta.put({ key: 'account', value: userId });
+      else await db.meta.delete('account');
     },
     /** A random id for this device, created once (guest run quotas, Blueprint §9). */
     async getDeviceId(): Promise<string> {

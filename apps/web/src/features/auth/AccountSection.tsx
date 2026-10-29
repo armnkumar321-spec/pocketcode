@@ -5,6 +5,7 @@ import { useUiStore } from '../../app/uiStore';
 import { api } from '../../data/api';
 import { Button } from '../../ui/Button';
 import { buttonClass } from '../../ui/styles';
+import { SyncSection } from '../sync/SyncSection';
 import { setMe, useMe } from './session';
 
 /** Settings → Account: who is signed in, or why signing in is worth it. Never required. */
@@ -41,6 +42,7 @@ export function AccountSection() {
       {!me.data.emailVerified ? (
         <p className="text-xs text-muted">{t('auth.notVerified')}</p>
       ) : null}
+      <SyncSection />
       <div>
         <Button
           variant="secondary"

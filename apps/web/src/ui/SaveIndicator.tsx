@@ -12,12 +12,24 @@ const LABELS: Record<ReturnType<typeof useUiStore.getState>['saveStatus'], Messa
   too_large: 'save.tooLarge',
 };
 
-/** Saving… / Saved on device / errors, plus Offline (Blueprint §6; Synced arrives with Stage 4). */
+const SYNC_LABELS = {
+  syncing: 'sync.syncing',
+  synced: 'sync.synced',
+  error: 'sync.error',
+} as const satisfies Partial<
+  Record<ReturnType<typeof useUiStore.getState>['syncStatus'], MessageKey>
+>;
+
+/** Saving… / Saved on device / errors, then Syncing… / Synced / Sync error, plus Offline (§14). */
 export function SaveIndicator({ prefix }: { prefix?: string }) {
   const t = useT();
   const status = useUiStore((s) => s.saveStatus);
+  const sync = useUiStore((s) => s.syncStatus);
+  const saved = status === 'idle' || status === 'saved';
+  const syncLabel =
+    saved && sync in SYNC_LABELS ? SYNC_LABELS[sync as keyof typeof SYNC_LABELS] : null;
   const online = useOnline();
-  const bad = status === 'error' || status === 'too_large';
+  const bad = status === 'error' || status === 'too_large' || (saved && sync === 'error');
   return (
     <p
       className={`truncate text-xs ${bad ? 'text-danger' : 'text-muted'}`}
@@ -26,6 +38,7 @@ export function SaveIndicator({ prefix }: { prefix?: string }) {
     >
       {prefix ? `${prefix} · ` : ''}
       {t(LABELS[status])}
+      {syncLabel ? ` · ${t(syncLabel)}` : null}
       {online ? null : ` · ${t('save.offline')}`}
     </p>
   );

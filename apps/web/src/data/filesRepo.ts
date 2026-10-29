@@ -180,12 +180,34 @@ export function createFilesRepo(db: PocketDB = defaultDb) {
       content: string,
       cursor: number,
       updatedAt = Date.now(),
+      baseRev?: number,
     ): Promise<Result> {
       const size = byteLength(content);
       if (size > MAX_EDITABLE_FILE_BYTES) return fail('too_large');
-      return db.transaction('rw', db.files, db.projects, async () => {
+      return db.transaction('rw', db.files, db.projects, db.conflicts, async () => {
         const file = await db.files.get(id);
         if (!file || file.deletedAt !== null) return fail('missing');
+        // The text was edited from an older server copy than the one a pull just stored: keep
+        // both by recording the stored copy as "theirs" (Blueprint §14: never overwrite silently).
+        if (
+          baseRev !== undefined &&
+          baseRev !== (file.remoteRev ?? 0) &&
+          !(await db.conflicts.get(id))
+        ) {
+          await db.conflicts.put({
+            fileId: id,
+            projectId: file.projectId,
+            theirs: {
+              name: file.name,
+              parentId: file.parentId,
+              content: file.content,
+              deleted: false,
+              version: file.serverVersion ?? 0,
+              updatedAt: file.updatedAt,
+            },
+            detectedAt: Date.now(),
+          });
+        }
         await db.files.update(id, {
           content,
           contentSize: size,
@@ -226,9 +248,16 @@ export function createFilesRepo(db: PocketDB = defaultDb) {
       return out;
     },
 
-    /** Drops tombstones older than `before` (Blueprint §14: purge after 30 days). */
+    /** Drops tombstones older than `before` (Blueprint §14: purge after 30 days), once synced. */
     async purgeDeleted(before: number): Promise<number> {
-      return db.files.filter((f) => f.deletedAt !== null && f.deletedAt < before).delete();
+      return db.files
+        .filter(
+          (f) =>
+            f.deletedAt !== null &&
+            f.deletedAt < before &&
+            (f.dirty === 0 || f.serverVersion === null),
+        )
+        .delete();
     },
 
     /**

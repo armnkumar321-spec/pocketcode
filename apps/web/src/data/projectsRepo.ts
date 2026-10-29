@@ -7,6 +7,7 @@ import {
 } from '@pocketcode/shared';
 import { db as defaultDb, type FileRecord, type PocketDB, type ProjectRecord } from './db';
 import { byteLength } from './filesRepo';
+import { readAccountId } from './metaRepo';
 import { fail, ok, type Result } from './results';
 
 export function createProjectsRepo(db: PocketDB = defaultDb) {
@@ -30,6 +31,8 @@ export function createProjectsRepo(db: PocketDB = defaultDb) {
       const error = validateProjectName(input.name);
       if (error) return fail(error);
       const now = Date.now();
+      // Made while signed in: syncs with that account. Signed out: stays on this device.
+      const ownerId = await readAccountId(db);
       const project: ProjectRecord = {
         id: uuidv7(),
         name: input.name.trim(),
@@ -40,6 +43,8 @@ export function createProjectsRepo(db: PocketDB = defaultDb) {
         deletedAt: null,
         localVersion: 1,
         serverVersion: null,
+        dirty: 1,
+        ownerId,
       };
       const template = getLanguage(input.languageId).template;
       const file: FileRecord = {
@@ -78,6 +83,7 @@ export function createProjectsRepo(db: PocketDB = defaultDb) {
           name: name.trim(),
           updatedAt: Date.now(),
           localVersion: p.localVersion + 1,
+          dirty: 1 as const,
         };
         await db.projects.update(id, patch);
         return ok({ ...p, ...patch });
@@ -93,6 +99,7 @@ export function createProjectsRepo(db: PocketDB = defaultDb) {
           if (p.deletedAt === null) {
             p.deletedAt = Date.now();
             p.localVersion += 1;
+            p.dirty = 1;
           }
         });
       return n ? ok(undefined) : fail('missing');
@@ -105,14 +112,23 @@ export function createProjectsRepo(db: PocketDB = defaultDb) {
         .modify((p) => {
           p.deletedAt = null;
           p.localVersion += 1;
+          p.dirty = 1;
         });
     },
 
-    /** Drops project tombstones older than `before`, with their files and tabs. */
+    /**
+     * Drops project tombstones older than `before`, with their files and tabs. A deletion the
+     * server has not heard about yet is kept until it is pushed.
+     */
     async purgeDeleted(before: number): Promise<number> {
       return db.transaction('rw', db.projects, db.files, db.tabs, async () => {
         const old = await db.projects
-          .filter((p) => p.deletedAt !== null && p.deletedAt < before)
+          .filter(
+            (p) =>
+              p.deletedAt !== null &&
+              p.deletedAt < before &&
+              (p.dirty === 0 || p.serverVersion === null),
+          )
           .toArray();
         for (const p of old) {
           await db.files.where('projectId').equals(p.id).delete();

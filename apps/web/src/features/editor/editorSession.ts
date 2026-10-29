@@ -6,6 +6,7 @@ import type { DocStore, EditorDoc } from '../../data/docStore';
 import { DRAFT_PREFIX, draftsRepo } from '../../data/draftsRepo';
 import { filesRepo as defaultFilesRepo } from '../../data/filesRepo';
 import { journal as defaultJournal, type Journal } from '../../data/journal';
+import { onRemoteChange } from '../../lib/syncHooks';
 import { createAutosaver } from './autosave';
 import { loadLanguage } from './cm-extensions/languages';
 import {
@@ -44,8 +45,13 @@ export function createEditorSession(
     lineHeight: 1.55,
     label: (name) => name,
   };
-  const cache = new Map<string, { state: EditorState; scrollTop: number }>();
+  const cache = new Map<
+    string,
+    { state: EditorState; scrollTop: number; rev: number | undefined }
+  >();
   let chain: Promise<unknown> = Promise.resolve();
+  /** True while the session itself replaces the text (not a user edit, so no autosave). */
+  let applyingRemote = false;
 
   const autosaver = createAutosaver(
     async () => {
@@ -57,6 +63,7 @@ export function createEditorSession(
         view.state.doc.toString(),
         view.state.selection.main.head,
         startedAt,
+        file.remoteRev,
       );
       if (res.ok) journal.settle(fileId, startedAt);
       else {
@@ -70,7 +77,9 @@ export function createEditorSession(
       useUiStore.getState().setSaveStatus(status);
     },
   );
-  const onDocChange = () => autosaver.schedule();
+  const onDocChange = () => {
+    if (!applyingRemote) autosaver.schedule();
+  };
 
   const editorConfig = (f: EditorDoc): EditorConfig => ({
     ...config,
@@ -82,7 +91,7 @@ export function createEditorSession(
     if (!view || !file) return;
     const scrollTop = view.scrollDOM.scrollTop;
     cache.delete(file.id);
-    cache.set(file.id, { state: view.state, scrollTop });
+    cache.set(file.id, { state: view.state, scrollTop, rev: file.remoteRev });
     while (cache.size > STATE_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
     void storeFor(file.id).saveViewState(file.id, view.state.selection.main.head, scrollTop);
   };
@@ -115,7 +124,9 @@ export function createEditorSession(
       file = null;
       return null;
     }
-    const cached = cache.get(fileId);
+    // A cached state from before a pull would save old text over the new: start fresh instead.
+    const hit = cache.get(fileId);
+    const cached = hit && hit.rev === next.remoteRev ? hit : undefined;
     file = next;
     useUiStore.getState().setSaveStatus('idle');
     v.setState(
@@ -136,6 +147,33 @@ export function createEditorSession(
         effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'center' }),
       });
     return next;
+  };
+
+  /**
+   * Stored text changed under the editor (pull, resolved conflict). Cached states are dropped; the
+   * shown file adopts the stored text once no edit is pending. A pending edit is saved with the old
+   * `remoteRev` and so becomes a conflict instead (filesRepo.saveContent).
+   */
+  const doRemoteChanged = async (ids: string[]) => {
+    for (const id of ids) if (file?.id !== id) cache.delete(id);
+    const shown = file;
+    if (!view || !shown || !ids.includes(shown.id)) return;
+    await autosaver.flush();
+    const next = await storeFor(shown.id).get(shown.id);
+    const v = view;
+    if (!v || !next || file?.id !== shown.id || autosaver.hasPending()) return;
+    file = { ...file, name: next.name, languageId: next.languageId, remoteRev: next.remoteRev };
+    const current = v.state.doc.toString();
+    if (current === next.content) return;
+    applyingRemote = true;
+    try {
+      v.dispatch({
+        changes: { from: 0, to: current.length, insert: next.content },
+        selection: { anchor: Math.min(v.state.selection.main.head, next.content.length) },
+      });
+    } finally {
+      applyingRemote = false;
+    }
   };
 
   return {
@@ -180,6 +218,12 @@ export function createEditorSession(
       }
     },
 
+    remoteChanged(ids: string[]): Promise<void> {
+      const run = chain.then(() => doRemoteChanged(ids));
+      chain = run.catch(() => {});
+      return run;
+    },
+
     /** Drop a deleted file's cached state. */
     forget(fileId: string) {
       cache.delete(fileId);
@@ -218,3 +262,4 @@ export function createEditorSession(
 
 export type EditorSession = ReturnType<typeof createEditorSession>;
 export const editorSession = createEditorSession();
+onRemoteChange((ids) => editorSession.remoteChanged(ids));

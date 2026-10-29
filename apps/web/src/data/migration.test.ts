@@ -79,3 +79,34 @@ describe('Dexie v1 → v2 migration', () => {
     db.close();
   });
 });
+
+describe('Dexie v2 → v3 migration (sync)', () => {
+  it('keeps existing projects on this device until the user uploads them', async () => {
+    const v2 = new Dexie(name);
+    v2.version(2).stores({
+      projects: 'id, updatedAt',
+      files: 'id, projectId, updatedAt, dirty',
+      tabs: 'fileId, projectId',
+      drafts: 'key',
+      prefs: 'id',
+      meta: 'key',
+    });
+    await v2.table('projects').add({
+      id: 'p1',
+      name: 'Old',
+      description: '',
+      defaultLanguage: 'cpp17',
+      createdAt: 1,
+      updatedAt: 1,
+      deletedAt: null,
+      localVersion: 3,
+      serverVersion: null,
+    });
+    v2.close();
+
+    const db = new PocketDB(name);
+    expect(await db.projects.get('p1')).toMatchObject({ name: 'Old', dirty: 1, ownerId: null });
+    expect(await db.conflicts.count()).toBe(0);
+    db.close();
+  });
+});

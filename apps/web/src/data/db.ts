@@ -2,7 +2,7 @@ import Dexie, { type EntityTable, type Transaction } from 'dexie';
 import { v7 as uuidv7 } from 'uuid';
 import { isLanguageId, type LanguageId } from '@pocketcode/shared';
 
-/** Local schema (Blueprint §14). Sync fields (serverVersion, dirty) are written now, used in Stage 4. */
+/** Local schema (Blueprint §14). The device is authoritative; the server is a sync peer. */
 export interface ProjectRecord {
   id: string;
   name: string;
@@ -13,6 +13,10 @@ export interface ProjectRecord {
   deletedAt: number | null;
   localVersion: number;
   serverVersion: number | null;
+  /** 1 when changed since the last sync (v3). */
+  dirty: 0 | 1;
+  /** Account the project syncs with; null = this device only (made while signed out). */
+  ownerId: string | null;
 }
 
 export type FileKind = 'file' | 'folder';
@@ -34,9 +38,29 @@ export interface FileRecord {
   serverVersion: number | null;
   /** 1 when changed since the last sync (numbers, because IndexedDB cannot index booleans). */
   dirty: 0 | 1;
+  /**
+   * Bumped each time a pull writes server content into the row. The editor saves with the value it
+   * loaded, so a save based on older text becomes a conflict instead of overwriting (v3).
+   */
+  remoteRev?: number;
   deletedAt: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+/** The server's copy of a file that conflicts with this device's copy (Blueprint §14). */
+export interface ConflictRecord {
+  fileId: string;
+  projectId: string;
+  theirs: {
+    name: string;
+    parentId: string | null;
+    content: string;
+    deleted: boolean;
+    version: number;
+    updatedAt: number;
+  };
+  detectedAt: number;
 }
 
 /** Open editor tabs per project, persisted so they survive reloads. */
@@ -79,6 +103,7 @@ export class PocketDB extends Dexie {
   drafts!: EntityTable<DraftRecord, 'key'>;
   prefs!: EntityTable<PrefsRecord, 'id'>;
   meta!: EntityTable<MetaRecord, 'key'>;
+  conflicts!: EntityTable<ConflictRecord, 'fileId'>;
 
   constructor(name = 'pocketcode') {
     super(name);
@@ -98,6 +123,21 @@ export class PocketDB extends Dexie {
         meta: 'key',
       })
       .upgrade(migrateV1toV2);
+    // v3 (Stage 4): sync. Existing projects stay on this device until the user uploads them.
+    this.version(3)
+      .stores({
+        projects: 'id, updatedAt, dirty, ownerId',
+        conflicts: 'fileId, projectId',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('projects')
+          .toCollection()
+          .modify((p: Record<string, unknown>) => {
+            p.dirty = 1;
+            p.ownerId = null;
+          });
+      });
   }
 }
 
@@ -130,6 +170,8 @@ export async function migrateV1toV2(tx: Transaction): Promise<void> {
       deletedAt: null,
       localVersion: 1,
       serverVersion: null,
+      dirty: 1,
+      ownerId: null,
     } satisfies ProjectRecord);
     await files.toCollection().modify((f: Record<string, unknown>) => {
       Object.assign(f, {

@@ -1,6 +1,6 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-29 (session 3)_
+_Last updated: 2026-10-29 (session 3, paused for credits)_
 
 ## Current stage
 
@@ -10,7 +10,7 @@ Stage 4 "done when" status:
 
 - [x] **Find, solve and see Accepted on a real problem in under 2 minutes.** Full-stack e2e passes on all 4 profiles (real API, queue and Docker sandbox).
 - [x] **Hidden tests never leak.** API tests check every problem/submission response.
-- [ ] **Sync:** push/pull, conflict sheet, anonymous → account upload, two-device e2e. Not started.
+- [~] **Sync:** API done and tested. Client engine, conflict sheet and upload prompt done, with unit tests. **Not yet done: the two-device full-stack e2e, and a manual check in two browsers.**
 
 Stage 3 is done locally (ADR 0002). Two items stay open: Judge0 VM sign-off and the real-device checks below.
 
@@ -180,13 +180,42 @@ New in Stage 4:
 18. **Solve from the phone:** Code tab, pick Python, type, Submit, then see Accepted. Wrong code shows the sample diff.
 19. **Draft survives:** type in the Code tab, close the tab or app, reopen the problem, and the code is still there.
 
-## Next steps (Stage 4 sync, Blueprint §14)
+## Sync: what exists (session 3)
 
-1. **DB:** a `sync_seq` sequence; `seq` columns on projects and files, bumped on every write (including tombstones).
-2. **API:**
-   - `POST /sync/push` takes changes with `baseVersion` and a hash, and returns accepted rows or conflicts.
-   - `GET /sync/pull?since=<seq>` returns changed rows and tombstones, plus the new cursor.
-   - IDOR tests.
-3. **Web sync engine** (`data/sync.ts`): a dirty queue in Dexie, push then pull on focus/online/interval, and a stored cursor. Features never call sync directly.
-4. **Conflict sheet:** Keep mine / Keep theirs / Keep both (a copy named `name (conflict).ext`).
-5. **Anonymous → account:** after sign-in, prompt to upload local projects. Then a two-device e2e (two browser contexts, same user, conflicting edit).
+- **API** (commit 41a1027):
+  - `GET /sync/pull?since=` and `POST /sync/push`.
+  - The `sync_seq` trigger takes a per-user advisory lock, so a pull can't skip a late commit (a test proves this fails without the lock).
+  - Files: accepted on a matching `baseVersion` or identical content; otherwise a conflict that carries the server copy.
+  - Projects: last writer wins, except a stale delete, which is refused.
+  - A live write revives a deleted parent folder or project.
+  - 10 integration tests.
+- **Web** (`apps/web/src/data/sync/`):
+  - `engine.ts`: push dirty rows of the account's projects (parents first, batched), then pull from the cursor. Pull never overwrites dirty rows. Unresolved conflicts are held back.
+  - `conflicts.ts`: Keep mine / Keep theirs / Keep both (`name (conflict).ext`).
+  - `controller.ts`, lazy-loaded via `lib/syncControl.ts`. Syncs on start, on coming back online, on show/hide, every 60 s, and 5 s after edits stop, with backoff. It also offers the upload prompt.
+  - `setMe()` starts and stops sync.
+  - Dexie v3:
+    - `projects.dirty` and `projects.ownerId` (null = this device only).
+    - A `conflicts` table.
+    - `files.remoteRev`. The editor saves with the rev it loaded, so a save based on older pulled text becomes a conflict instead of overwriting.
+  - UI:
+    - SaveIndicator shows Syncing… / Synced / Sync error.
+    - `ConflictBanner` (editor and Settings) opens `ConflictSheet` (a line diff, with Keep both as the primary button).
+    - Settings → Account has a sync section: Sync now, and an upload button for device-only projects.
+  - Shell is 191.9 KB gz.
+- **Decisions:**
+  - Hashes are computed on the server, because plain-http phones have no `crypto.subtle`.
+  - Projects made while signed out stay on the device until uploaded (a prompt appears once per account, and a button stays in Settings).
+  - Sign-out keeps local data.
+  - An unresolved conflict keeps the local copy and is never pushed.
+  - The server does not purge tombstones yet.
+
+## Next steps
+
+1. **Two-device e2e** in `tests/e2e/fullstack.spec.ts`, using two browser contexts with the same user:
+   - A creates a project and sees "Synced"; B logs in and sees it.
+   - B goes offline (`context.setOffline`) and edits; A edits and syncs.
+   - B comes online, the conflict banner appears, and B chooses Keep both. Check `main (conflict).py` holds B's text; A reloads and sees the copy.
+   - Also run `FULLSTACK=1 pnpm exec playwright test fullstack` (the API must be restarted to load the new routes; run `pnpm --filter @pocketcode/api db:migrate`, which was already applied to the dev DB).
+2. A manual check in two browsers or on a phone. Then mark the Stage 4 sync gate done and ask for your OK to start Stage 5.
+3. Optional: a server tombstone purge after 30 days, in the sweeper.

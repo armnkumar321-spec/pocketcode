@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import type { Run } from '@pocketcode/shared/api';
 import type { SaveStatus } from '../features/editor/autosave';
 
+export type SyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'error';
+
 export type ConsoleTab = 'input' | 'output' | 'errors';
 export const CONSOLE_SNAP_POINTS = [0.4, 0.9] as const;
 
@@ -40,6 +42,8 @@ let toastId = 0;
 /** UI/session state only (Blueprint §13). Content lives in CodeMirror and Dexie; routes in the URL. */
 interface UiState {
   saveStatus: SaveStatus | 'too_large';
+  /** Blueprint §14 status indicator; 'off' when signed out. */
+  syncStatus: SyncStatus;
   consoleOpen: boolean;
   consoleSnap: number | string | null;
   consoleTab: ConsoleTab;
@@ -49,6 +53,7 @@ interface UiState {
   treePaneOpen: boolean;
   toasts: Toast[];
   setSaveStatus: (s: UiState['saveStatus']) => void;
+  setSyncStatus: (s: SyncStatus) => void;
   setConsoleOpen: (open: boolean) => void;
   setConsoleSnap: (snap: number | string | null) => void;
   setConsoleTab: (tab: ConsoleTab) => void;
@@ -62,6 +67,7 @@ interface UiState {
 
 export const useUiStore = create<UiState>()((set) => ({
   saveStatus: 'idle',
+  syncStatus: 'off',
   consoleOpen: false,
   consoleSnap: CONSOLE_SNAP_POINTS[0],
   consoleTab: 'output',
@@ -71,6 +77,7 @@ export const useUiStore = create<UiState>()((set) => ({
   treePaneOpen: true,
   toasts: [],
   setSaveStatus: (saveStatus) => set({ saveStatus }),
+  setSyncStatus: (syncStatus) => set({ syncStatus }),
   setConsoleOpen: (consoleOpen) => set({ consoleOpen }),
   setConsoleSnap: (consoleSnap) => set({ consoleSnap }),
   setConsoleTab: (consoleTab) => set({ consoleTab }),

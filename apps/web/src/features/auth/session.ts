@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Me } from '../../data/api';
 import { queryClient, queryKeys } from '../../data/queryClient';
+import { syncControl } from '../../lib/syncControl';
 
 /** The signed-in user, or null for anonymous use (still fully supported, Blueprint §15). */
 export function useMe() {
@@ -15,7 +16,11 @@ export function useMe() {
   });
 }
 
-export const setMe = (me: Me | null) => queryClient.setQueryData(queryKeys.me, me);
+/** Signing in starts sync for that account; signing out stops it (local data stays). */
+export const setMe = (me: Me | null) => {
+  queryClient.setQueryData(queryKeys.me, me);
+  void (me ? syncControl.start() : syncControl.stop());
+};
 
 /** Only same-app paths are followed after sign-in (no open redirects). */
 export function safeNext(next: string | null): string {

@@ -19,6 +19,7 @@ import { IconButton } from '../../ui/IconButton';
 import { SaveIndicator } from '../../ui/SaveIndicator';
 import { ConsolePanel } from '../console/ConsolePanel';
 import { ConsoleSheet } from '../console/ConsoleSheet';
+import { ConflictBanner } from '../sync/ConflictBanner';
 import { runCurrent } from '../console/runCurrent';
 import { useRunView } from '../console/useRunView';
 import { queryClient } from '../../data/queryClient';
@@ -194,6 +195,7 @@ export function EditorScreen() {
           <EditorActionsMenu wordWrap={wordWrap} disabled={!shown} />
         </div>
       </header>
+      <ConflictBanner projectId={projectId} />
 
       <FileTabs
         projectId={projectId}

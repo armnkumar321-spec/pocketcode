@@ -8,6 +8,9 @@ import type {
   ProblemDetail,
   ProblemList,
   Progress,
+  PullResponse,
+  PushBody,
+  PushResponse,
   Run,
   SignupBody,
   Submission,
@@ -73,6 +76,8 @@ const deviceHeaders = async () => ({ 'x-device-id': await metaRepo.getDeviceId()
 
 export const api = {
   me: () => request<Me>('GET', '/me'),
+  syncPull: (since: number) => request<PullResponse>('GET', `/sync/pull?since=${since}`),
+  syncPush: (body: PushBody) => request<PushResponse>('POST', '/sync/push', body),
   signup: (body: SignupBody) => request<{ status: 'accepted' }>('POST', '/auth/signup', body),
   login: (body: LoginBody) => request<Me>('POST', '/auth/login', body),
   logout: () => request<void>('POST', '/auth/logout', {}),
