@@ -4,4 +4,5 @@ export * from './common';
 export * from './execution';
 export * from './problems';
 export * from './projects';
+export * from './sync';
 export * from './users';

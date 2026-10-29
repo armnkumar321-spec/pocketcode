@@ -30,6 +30,17 @@ export const errors = {
     new AppError(429, 'RATE_LIMITED', message),
 };
 
+/**
+ * Postgres unique_violation (23505) → 409 instead of 500. Drizzle wraps driver errors in a
+ * DrizzleQueryError, so the code is looked up along the `cause` chain.
+ */
+export function isUniqueViolation(err: unknown): boolean {
+  for (let e = err; typeof e === 'object' && e !== null; e = (e as { cause?: unknown }).cause) {
+    if ((e as { code?: unknown }).code === '23505') return true;
+  }
+  return false;
+}
+
 const body = (code: ErrorCode, message: string, details?: unknown): ErrorResponse => ({
   error: details === undefined ? { code, message } : { code, message, details },
 });

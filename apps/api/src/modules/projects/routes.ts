@@ -21,7 +21,7 @@ import {
 import type { Deps } from '../../deps';
 import { files, projects } from '../../db/schema';
 import { newId, sha256 } from '../../platform/crypto';
-import { AppError, errors } from '../../platform/errors';
+import { AppError, errors, isUniqueViolation } from '../../platform/errors';
 import { requireUser } from '../../platform/session';
 import { createProjectsRepo } from './repo';
 
@@ -38,7 +38,9 @@ const toProject = (p: ProjectRow) => ({
   updatedAt: p.updatedAt.toISOString(),
 });
 
-const toFileMeta = (f: Omit<FileRow, 'content' | 'userId' | 'deletedAt' | 'createdAt'>) => ({
+const toFileMeta = (
+  f: Omit<FileRow, 'content' | 'userId' | 'deletedAt' | 'createdAt' | 'seq'>,
+) => ({
   id: f.id,
   projectId: f.projectId,
   parentId: f.parentId,
@@ -56,17 +58,6 @@ const byteLength = (s: string) => Buffer.byteLength(s, 'utf8');
 function checkName(name: string) {
   const error = validateFileName(name);
   if (error) throw errors.validation('Invalid name', [{ path: '/name', message: error }]);
-}
-
-/**
- * Postgres unique_violation (23505) → 409 instead of 500. Drizzle wraps driver errors in a
- * DrizzleQueryError, so the code is looked up along the `cause` chain.
- */
-function isUniqueViolation(err: unknown): boolean {
-  for (let e = err; typeof e === 'object' && e !== null; e = (e as { cause?: unknown }).cause) {
-    if ((e as { code?: unknown }).code === '23505') return true;
-  }
-  return false;
 }
 
 export async function projectRoutes(app: FastifyInstance, { db }: Deps) {

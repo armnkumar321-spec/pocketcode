@@ -9,14 +9,8 @@ import {
 } from '@pocketcode/shared';
 import type { Deps } from '../../deps';
 import type { Db } from '../../db/client';
-import type {
-  problems} from '../../db/schema';
-import {
-  submissionResults,
-  submissions,
-  testCases,
-  userProblemStatus,
-} from '../../db/schema';
+import type { problems } from '../../db/schema';
+import { submissionResults, submissions, testCases, userProblemStatus } from '../../db/schema';
 import { newId, sha256 } from '../../platform/crypto';
 import { errors } from '../../platform/errors';
 import type { Redis } from '../../platform/redis';

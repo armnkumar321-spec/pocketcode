@@ -18,6 +18,7 @@ import { authRoutes } from './modules/auth/routes';
 import { executionRoutes } from './modules/execution/routes';
 import { problemRoutes } from './modules/problems/routes';
 import { projectRoutes } from './modules/projects/routes';
+import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
 import { registerCsrfGuard } from './platform/csrf';
 import { registerErrorHandling } from './platform/errors';
@@ -114,6 +115,7 @@ export async function buildApp(
       await projectRoutes(api, deps);
       await executionRoutes(api, deps);
       await problemRoutes(api, deps);
+      await syncRoutes(api, deps);
     },
     { prefix: API_PREFIX },
   );

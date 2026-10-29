@@ -43,7 +43,8 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: ({ url, request }) =>
-              request.method === 'GET' && /^\/api\/v1\/(problems(\/[a-z0-9-]+)?|tags)$/.test(url.pathname),
+              request.method === 'GET' &&
+              /^\/api\/v1\/(problems(\/[a-z0-9-]+)?|tags)$/.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'problem-statements',

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   customType,
   doublePrecision,
@@ -8,6 +9,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  pgSequence,
   pgTable,
   real,
   text,
@@ -114,6 +116,17 @@ export const userPreferences = pgTable('user_preferences', {
   ...stamps,
 });
 
+/**
+ * Sync cursor (Blueprint §14). A trigger (migration 0003) gives every insert/update of a project
+ * or file the next value, after taking a per-user advisory lock held until commit. Pull takes the
+ * same lock in shared mode, so it never reads past a row whose transaction is still open.
+ */
+export const syncSeq = pgSequence('sync_seq');
+const seqColumn = () =>
+  bigint({ mode: 'number' })
+    .notNull()
+    .default(sql`nextval('sync_seq')`);
+
 export const projects = pgTable(
   'projects',
   {
@@ -126,10 +139,11 @@ export const projects = pgTable(
     defaultLanguage: text().notNull(),
     /** Increments on every change (sync, Blueprint §14). */
     version: integer().notNull().default(1),
+    seq: seqColumn(),
     deletedAt: ts(),
     ...stamps,
   },
-  (t) => [index().on(t.userId, t.updatedAt)],
+  (t) => [index().on(t.userId, t.updatedAt), index().on(t.userId, t.seq)],
 );
 
 export const files = pgTable(
@@ -151,11 +165,13 @@ export const files = pgTable(
     contentSizeBytes: integer().notNull().default(0),
     contentHash: text().notNull(),
     version: integer().notNull().default(1),
+    seq: seqColumn(),
     deletedAt: ts(),
     ...stamps,
   },
   (t) => [
     index().on(t.projectId),
+    index().on(t.userId, t.seq),
     // Unique (project, parent, name) among live rows; root entries (null parent) count as one folder.
     uniqueIndex('files_live_name_unique')
       .on(

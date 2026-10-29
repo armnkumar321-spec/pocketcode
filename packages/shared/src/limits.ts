@@ -35,3 +35,16 @@ export const RUN_QUOTAS = {
 
 /** Polling with backoff (Blueprint §9): 500 ms → 1 s → 2 s. */
 export const RUN_POLL_MS = [500, 1000, 2000] as const;
+
+/** Sync (Blueprint §14): batch sizes, triggers and backoff. */
+export const SYNC = {
+  pullPageSize: 200,
+  pushMaxItems: 100,
+  /** Client-side batch budget; the server accepts bodies up to `pushBodyLimitBytes`. */
+  pushMaxBytes: 2 * 1024 * 1024,
+  pushBodyLimitBytes: 4 * 1024 * 1024,
+  intervalMs: 60_000,
+  settleMs: 5_000,
+  backoffMaxMs: 5 * 60_000,
+  tombstoneTtlMs: 30 * 24 * 60 * 60 * 1000,
+} as const;
