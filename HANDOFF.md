@@ -31,7 +31,9 @@ pnpm --filter @pocketcode/api openapi                   # regenerate docs/openap
 pnpm --filter @pocketcode/api test                      # integration tests (Testcontainers: needs Docker)
 pnpm --filter @pocketcode/exec-adapter test:golden      # golden + abuse suites (needs the images)
 pnpm --filter @pocketcode/api exec tsx src/scripts/runTimings.ts http://127.0.0.1:3000 4 5   # all languages + p95
-FULLSTACK=1 pnpm --filter @pocketcode/web exec playwright test fullstack                      # real web→API→sandbox e2e
+FULLSTACK=1 pnpm --filter @pocketcode/web exec playwright test fullstack                      # real web→API→sandbox e2e (incl. Stage 4 solve gate)
+python3 -I content/problems/_build/build.py                     # (re)generate problem tests (git-ignored, ~67 MB)
+pnpm --filter @pocketcode/api problems:import                   # load content/problems into the DB (skips unchanged)
 ```
 
 OpenAPI explorer: http://127.0.0.1:3000/api/v1/docs (dev only).
@@ -104,7 +106,13 @@ Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview p
 | `apps/web/src/features/auth/`                                                           | `AuthScreens` (lazy: sign in/up, verify, forgot, reset), `AccountSection`, `session.ts` (useMe, safeNext)                                                                                 |
 | `apps/web/src/data/api.ts`, `queryClient.ts`                                            | The only server access (typed, ApiError); query client (lazy chunks only)                                                                                                                 |
 | `apps/web/src/lib/errorLocations.ts`                                                    | Parses gcc/javac/node/python error locations into tappable parts                                                                                                                          |
-| `apps/web/src/features/{home,projects,settings,problems,pwa}/`                          | Screens; PWA update prompt and install prompt                                                                                                                                             |
+| `apps/web/src/features/{home,projects,settings,pwa}/`                                   | Screens; PWA update prompt and install prompt                                                                                                                                             |
+| `apps/web/src/features/problems/`                                                       | `ProblemsListScreen`, `ProblemScreen` (Statement/Code/Submissions), `VerdictSheet`, `Markdown` + `texLite`, `routes.tsx` (QueryClientProvider wrappers)                                   |
+| `apps/web/src/data/docStore.ts`, `draftsRepo.ts`                                        | `DocStore` interface shared by project files and problem drafts (`draft:<slug>:<lang>`)                                                                                                   |
+| `apps/web/src/features/editor/useEditorSetup.ts`, `EditorActionsMenu.tsx`               | Editor prefs/flush wiring and the ⋯ menu, shared by the project editor and the problem Code tab                                                                                           |
+| `content/problems/`                                                                     | Problem packages (`meta.yaml`, `statement.md`, `tests/`); `_build/build.py` generates them                                                                                                |
+| `apps/api/src/modules/problems/`                                                        | `routes.ts`, `importer.ts`, `judging.ts` (limits, enqueue + lock + quota, apply outcome)                                                                                                  |
+| `apps/exec-adapter/src/judge.ts`                                                        | Submission judging: `runBatch` + shared checkers → verdict                                                                                                                                |
 | `apps/web/scripts/check-bundle.mjs`                                                     | Shell JS budget (Blueprint §2)                                                                                                                                                            |
 | `apps/web/tests/e2e/`                                                                   | `helpers.ts` (incl. `mockRuns`), `editor`, `projects`, `shell` (axe, overflow, settings, offline), `fullstack` (FULLSTACK=1)                                                              |
 | `apps/api/src/app.ts`, `main.ts`, `runtime.ts`                                          | `buildApp(deps)` (plugins, CSRF, sessions, OpenAPI, routes); process entry; real deps                                                                                                     |
@@ -127,6 +135,8 @@ Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview p
 - **CodeMirror focus before selection:** focus the view first, then dispatch the selection (`editorCommands.goTo`). Otherwise the browser restores its old DOM caret on focus and CodeMirror adopts it.
 - **Rate limits in dev:** behind the Vite proxy every browser is 127.0.0.1; the full-stack e2e resets `pc:rl:*` / `q:run:*` / `lock:run:*` in the dev Redis first.
 - **Docker sandbox** writes each job to a temp dir under `os.tmpdir()` (shared with Docker Desktop by default). Runs use `--user 65534`, so files are written 0644 in a 0777 dir.
+- **Problem tests are not in git.** After a fresh clone, run `build.py` and then `problems:import`, or the problems list is empty and judging has no tests.
+- **Hidden tests:** never add hidden `test_cases` fields to a response schema. `apps/api/test/problems.test.ts` greps every response for hidden inputs and outputs.
 - **Drizzle uses `casing: 'snake_case'`** in both `drizzle.config.ts` and `db/client.ts`. Keep them in sync, or column names break.
 
 - **CodeMirror stays out of the shell bundle.** Import `@codemirror/*` only under `features/editor/` and `features/console/runCurrent.ts`. Shell code that needs the editor goes through `lib/flushRegistry.ts`. `pnpm build` fails above 200 KB gz (it was 187 KiB at the end of Stage 2).

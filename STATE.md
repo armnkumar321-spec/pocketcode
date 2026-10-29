@@ -1,23 +1,18 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-26 (session 2)_
+_Last updated: 2026-10-29 (session 3)_
 
 ## Current stage
 
-**Stage 3: Backend + secure execution. Done locally with the Docker sandbox provider (ADR 0002).**
-Every Stage 3 "done when" item passes on this machine:
+**Stage 4: Competitive programming + sync. Problems half done and verified end to end; sync engine next.**
 
-- all 6 languages run end to end
-- abuse cases are contained
-- IDOR tests are green
-- p95 run time is 3.1 s, against an 8 s target
+Stage 4 "done when" status:
 
-Two items stay open and are tracked below:
+- [x] **Find, solve and see Accepted on a real problem in under 2 minutes.** Full-stack e2e passes on all 4 profiles (real API, queue and Docker sandbox).
+- [x] **Hidden tests never leak.** API tests check every problem/submission response.
+- [ ] **Sync:** push/pull, conflict sheet, anonymous → account upload, two-device e2e. Not started.
 
-- **Judge0 sign-off on a Linux VM.** This needs a VM you provision.
-- **Real-device check of the new Stage 3 UI.**
-
-Earlier stages: Stage 1 is done (phone check OK, 2026-10-25). Stage 2 is done in emulation; you OK'd moving on to Stage 3 on 2026-10-26 without per-item results.
+Stage 3 is done locally (ADR 0002). Two items stay open: Judge0 VM sign-off and the real-device checks below.
 
 ## Done
 
@@ -82,6 +77,27 @@ Earlier stages: Stage 1 is done (phone check OK, 2026-10-25). Stage 2 is done in
   - Settings → Account: signed-in status and sign out.
   - Shell is still **188 KiB gz** (budget 200).
 
+### Stage 4 (problems, in progress)
+
+- [x] **Content:** 37 original problems (`content/problems/<slug>/`), built by `content/problems/_build/build.py` (seeded, deterministic). The `tests/` folders are git-ignored (~67 MB).
+- [x] **Shared:** `checkers.ts` (exact / token / float-epsilon), problem API contract (`api/problems.ts`), submit job types in `jobs.ts`, `SUBMIT_QUOTAS`.
+- [x] **DB:** problems (generated tsvector + GIN), tags, problem_tags, test_cases, submissions, submission_results, user_problem_status. Migration `0002_problems.sql`.
+- [x] **Import CLI:** `problems:import` upserts by slug and skips unchanged packages by content hash.
+- [x] **API:**
+  - GET /tags, GET /problems (search, tags, difficulty, status, cursor), GET /problems/:slug (samples only)
+  - POST /problems/:slug/submissions (sign-in required, one at a time per user, 100/day, 20/min)
+  - GET /submissions/:id (owner only), GET /submissions?problem=, GET /me/progress
+- [x] **Exec-adapter:** `runBatch` on both providers (Docker: compile once, fresh container per test; Judge0: batch API). `judge()` checks with the shared checkers and stops at the first non-AC.
+- [x] **Web:**
+  - Problems list: search, filters in the URL, infinite scroll, solved count.
+  - Problem page with Statement / Code / Submissions tabs. Statements use sanitised Markdown plus a small TeX-to-Unicode pass (no KaTeX).
+  - Samples with Copy and "Use as input".
+  - Drafts per problem and language in Dexie, through the same `DocStore` as project files (autosave and crash journal included).
+  - Submit opens a verdict sheet. A failed sample shows input/expected/actual; a failed hidden test shows only its number.
+  - History with Restore. The shared ⋯ editor menu is on the problem page too.
+  - Statements are cached for offline reading (StaleWhileRevalidate).
+  - Shell still **191.2 KiB gz** (budget 200).
+
 ## Verified results (this machine)
 
 - **Unit and integration:** 11 shared + 43 web + **27 API** (Testcontainers Postgres + Redis) + **53 exec-adapter** tests, all passing.
@@ -93,7 +109,12 @@ Earlier stages: Stage 1 is done (phone check OK, 2026-10-25). Stage 2 is done in
 - **Golden suite** (`pnpm --filter @pocketcode/exec-adapter test:golden`): 6 languages × hello/stdin/CE/RE/TLE/MLE/OLE, all green.
 - **Abuse suite:** C and Python fork bombs, infinite output, memory bomb, sleep forever, network (TCP and DNS blocked), writes outside `/tmp` denied with uid 65534, file-size cap. All contained.
 - **End to end** (`apps/api/src/scripts/runTimings.ts`): all 6 languages give `5` for `2 3`. C++ with 4 concurrent users: **p50 2.0 s, p95 3.1 s**.
-- **Web e2e:** 56/56 on 4 profiles (backend mocked via Playwright routes). **Full-stack e2e** (`FULLSTACK=1`, real API, worker and sandbox): 8/8. It covers sign-up, real C++ with stdin, tapping a g++ error to jump to its line, a Python traceback, and a guest run.
+- **Stage 4 (2026-10-29):**
+  - Web unit 51/51.
+  - Web e2e 68 passed on 4 profiles (12 full-stack tests skipped without `FULLSTACK=1`).
+  - **Full-stack e2e 12/12**, including the Stage 4 gate (sign up → search "sum of two" → Python → Submit → Accepted).
+  - Manual API checks: Python AC 10/10 in 1.6 s; C++ overflow → WA on hidden test 4 with no details; wrong sample → WA with the diff; progress shows solved = 1.
+- **Web e2e (Stage 3):** 56/56 on 4 profiles (backend mocked via Playwright routes). **Full-stack e2e** (`FULLSTACK=1`, real API, worker and sandbox): 8/8. It covers sign-up, real C++ with stdin, tapping a g++ error to jump to its line, a Python traceback, and a guest run.
 
 ## Decisions taken (Blueprint defaults unless noted)
 
@@ -109,6 +130,12 @@ Earlier stages: Stage 1 is done (phone check OK, 2026-10-25). Stage 2 is done in
 - **Guests** are identified by `X-Device-Id` (random UUID in Dexie). Hourly quotas apply per device and per IP hash.
 - **Docker provider memory:** the run container gets 256 MB = swap. JVM `-Xmx192m`, Node `--max-old-space-size=192`.
 - **Java** needs `public class Main` (the file is written as Main.java). **TypeScript** runs through Node's built-in type stripping (transpile-only, no type check).
+- **Problems (Stage 4):**
+  - Checkers run in our code, never in the sandbox. Output-limit-exceeded counts as RE.
+  - Submit limits: CPU = problem limit × the language multiplier; wall = 2 × CPU; output cap = min(8 MB, max(1 MB, 2 × largest expected + 64 KB)).
+  - Hidden tests stay in the DB and the job payload only. Stdout excerpts and checker messages are stored for samples only.
+  - "Solved" keeps the first AC time. "Attempted" never downgrades "solved".
+  - Drafts use ids `draft:<slug>:<lang>`. A new draft starts from the language template.
 - **Local test runs:** e2e uses 2 workers. The full-stack spec resets the dev Redis rate-limit counters first, because every browser shares one IP behind the Vite proxy.
 
 ## Phone check (Stage 3), 2026-10-26
@@ -147,33 +174,19 @@ New in Stage 3:
 15. **Real Run from a phone** over LAN: run C++, then tap an error location. The sheet closes, the cursor lands on the line, and the keyboard opens.
 16. **Run while offline:** "Needs connection", nothing queued.
 
-## In progress (Stage 4 started, WIP checkpoint)
+New in Stage 4:
 
-- **Done:**
-  - `packages/shared/src/checkers.ts`: exact / token / float-epsilon checkers, 8 tests.
-  - `content/problems/_build/build.py`: **37 original problems** (20 easy, 13 medium, 4 hard) with statements, samples, seeded generators and reference solutions. 240 tests in total.
-  - Output: `content/problems/<slug>/{meta.yaml, statement.md, tests/}`.
-  - `tests/` folders are git-ignored (about 67 MB). Rebuild with `python3 -I content/problems/_build/build.py` (deterministic).
-- Lint, typecheck and unit tests were green at the last Stage 3 commit. Only shared checkers and content were added since.
+17. **Problem page on a phone:** the statement reads well (math such as `10¹⁸`, `a₁ … aₙ`), and Copy / "Use as input" on a sample works.
+18. **Solve from the phone:** Code tab, pick Python, type, Submit, then see Accepted. Wrong code shows the sample diff.
+19. **Draft survives:** type in the Code tab, close the tab or app, reopen the problem, and the code is still there.
 
-## Next 5 steps
+## Next steps (Stage 4 sync, Blueprint §14)
 
-1. **DB (API):** add Drizzle tables, then `db:generate` and a migration.
-   - Tables: problems (slug, title, statement_md, input_format, output_format, constraints_md, difficulty, time_limit_ms, memory_limit_kb, checker, float_epsilon, status, search tsvector + GIN), tags, problem_tags, test_cases (ordinal, is_sample, input, expected_output), submissions (verdict enum queued/running/AC/WA/TLE/MLE/RE/CE/IE, passed/total, max time/memory, first failed ordinal + is_sample), submission_results, user_problem_status.
-   - Plus `seq` columns on projects/files and a `sync_seq` sequence for sync.
-2. **Import CLI:** `apps/api/src/scripts/importProblems.ts` reads `content/problems/*` (meta.yaml via the `yaml` package; statement.md split on `## Input/Output/Constraints`; `sample-NN` files are samples). It upserts by slug and replaces test cases in a transaction.
-3. **API:**
-   - GET /problems (q, tags, difficulty, status, cursor) and GET /problems/:slug (samples only, **never hidden tests**).
-   - POST /problems/:slug/submissions: a `submit` job carrying the tests; the exec-adapter's `runBatch` compiles once, runs each test, checks with the shared checkers and stops at the first non-AC.
-   - GET /submissions/:id and /submissions?problem=, GET /me/progress.
-   - Tests that verify hidden data never appears in any response.
-4. **Web:**
-   - Problems list (filters, search) and a problem page (Statement | Code | Submissions), with Markdown sanitised by rehype-sanitize.
-   - Samples with Copy and "Use as input".
-   - Drafts per problem and language: generalise `editorSession` to a doc store with `draft:` ids.
-   - Submit with a verdict sheet, history, solved badges.
-5. **Sync engine** (Blueprint §14):
-   - push/pull with version + hash, tombstones
-   - conflict sheet (Keep mine / theirs / both)
-   - anonymous → account upload prompt
-   - two-device e2e
+1. **DB:** a `sync_seq` sequence; `seq` columns on projects and files, bumped on every write (including tombstones).
+2. **API:**
+   - `POST /sync/push` takes changes with `baseVersion` and a hash, and returns accepted rows or conflicts.
+   - `GET /sync/pull?since=<seq>` returns changed rows and tombstones, plus the new cursor.
+   - IDOR tests.
+3. **Web sync engine** (`data/sync.ts`): a dirty queue in Dexie, push then pull on focus/online/interval, and a stored cursor. Features never call sync directly.
+4. **Conflict sheet:** Keep mine / Keep theirs / Keep both (a copy named `name (conflict).ext`).
+5. **Anonymous → account:** after sign-in, prompt to upload local projects. Then a two-device e2e (two browser contexts, same user, conflicting edit).
