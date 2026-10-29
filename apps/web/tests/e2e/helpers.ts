@@ -162,3 +162,84 @@ export async function mockSignedOut(page: Page) {
     }),
   );
 }
+
+/** Stands in for the problems API: one problem, its samples, and a scripted verdict. */
+export async function mockProblems(
+  page: Page,
+  verdict: { verdict: string; passed: number; total: number; firstFailed?: unknown } = {
+    verdict: 'AC',
+    passed: 10,
+    total: 10,
+  },
+) {
+  const problem = {
+    slug: 'sum-of-two',
+    title: 'Sum of Two',
+    difficulty: 'easy',
+    tags: ['basics', 'math'],
+    status: null,
+    statementMd: 'Read two integers and print their sum.',
+    inputFormat: 'One line with two integers $a$ and $b$.',
+    outputFormat: 'Print $a + b$.',
+    constraints: '',
+    constraintsMd: '$-10^{18} \\le a, b \\le 10^{18}$',
+    timeLimitMs: 2000,
+    memoryLimitKb: 262144,
+    checker: 'exact',
+    samples: [
+      { ordinal: 1, input: '2 3\n', output: '5\n' },
+      { ordinal: 2, input: '-7 10\n', output: '3\n' },
+    ],
+  };
+  await page.route('**/api/v1/tags', (r) =>
+    r.fulfill({ json: { tags: [{ slug: 'math', name: 'Math', count: 1 }] } }),
+  );
+  await page.route('**/api/v1/problems?*', (r) =>
+    r.fulfill({ json: { problems: [{ ...problem }], nextCursor: null } }),
+  );
+  await page.route('**/api/v1/problems', (r) =>
+    r.fulfill({ json: { problems: [{ ...problem }], nextCursor: null } }),
+  );
+  await page.route('**/api/v1/problems/sum-of-two', (r) => r.fulfill({ json: problem }));
+  await page.route('**/api/v1/me', (r) =>
+    r.fulfill({
+      json: {
+        id: '0190c7e2-0000-7000-8000-0000000000aa',
+        email: 'e2e@example.com',
+        displayName: null,
+        emailVerified: true,
+        role: 'user',
+        createdAt: new Date().toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/v1/me/progress', (r) =>
+    r.fulfill({ json: { solved: 0, attempted: 0, byDifficulty: [], byTag: [] } }),
+  );
+  const submitted: unknown[] = [];
+  await page.route('**/api/v1/problems/sum-of-two/submissions', async (r) => {
+    submitted.push(r.request().postDataJSON());
+    await r.fulfill({
+      status: 202,
+      json: { id: '0190c7e2-0000-7000-8000-0000000000bb', verdict: 'queued', pollAfterMs: 100 },
+    });
+  });
+  await page.route('**/api/v1/submissions/*', (r) =>
+    r.fulfill({
+      json: {
+        id: '0190c7e2-0000-7000-8000-0000000000bb',
+        problem: 'sum-of-two',
+        languageId: 'python3',
+        maxTimeMs: 12,
+        maxMemoryKb: 9000,
+        createdAt: new Date().toISOString(),
+        source: 'print(5)',
+        compileOutput: '',
+        firstFailed: null,
+        pollAfterMs: null,
+        ...verdict,
+      },
+    }),
+  );
+  return { submitted };
+}

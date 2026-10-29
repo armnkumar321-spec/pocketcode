@@ -21,4 +21,10 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   me: ['me'] as const,
   run: (id: string) => ['run', id] as const,
+  problems: (params: Record<string, string | undefined>) => ['problems', params] as const,
+  problem: (slug: string) => ['problem', slug] as const,
+  tags: ['tags'] as const,
+  submission: (id: string) => ['submission', id] as const,
+  submissions: (slug: string) => ['submissions', slug] as const,
+  progress: ['progress'] as const,
 };

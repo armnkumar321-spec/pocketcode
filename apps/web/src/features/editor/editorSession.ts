@@ -2,8 +2,9 @@ import type { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { getLanguage } from '@pocketcode/shared';
 import { useUiStore } from '../../app/uiStore';
-import type { FileRecord } from '../../data/db';
-import { filesRepo as defaultFilesRepo, type FilesRepo } from '../../data/filesRepo';
+import type { DocStore, EditorDoc } from '../../data/docStore';
+import { DRAFT_PREFIX, draftsRepo } from '../../data/draftsRepo';
+import { filesRepo as defaultFilesRepo } from '../../data/filesRepo';
 import { journal as defaultJournal, type Journal } from '../../data/journal';
 import { createAutosaver } from './autosave';
 import { loadLanguage } from './cm-extensions/languages';
@@ -28,11 +29,14 @@ export type SessionConfig = Omit<EditorConfig, 'ariaLabel'> & {
  * Kept outside React so saving never depends on render timing (Blueprint §6 EditorHost).
  */
 export function createEditorSession(
-  filesRepo: FilesRepo = defaultFilesRepo,
+  files: DocStore = defaultFilesRepo,
+  drafts: DocStore = draftsRepo.docs,
   journal: Journal = defaultJournal,
 ) {
+  // Problem drafts and project files share the editor; each lives in its own table.
+  const storeFor = (id: string): DocStore => (id.startsWith(DRAFT_PREFIX) ? drafts : files);
   let view: EditorView | null = null;
-  let file: FileRecord | null = null;
+  let file: EditorDoc | null = null;
   let config: SessionConfig = {
     wordWrap: true,
     tabSize: 4,
@@ -48,7 +52,7 @@ export function createEditorSession(
       if (!view || !file) return;
       const fileId = file.id;
       const startedAt = Date.now();
-      const res = await filesRepo.saveContent(
+      const res = await storeFor(fileId).saveContent(
         fileId,
         view.state.doc.toString(),
         view.state.selection.main.head,
@@ -68,7 +72,7 @@ export function createEditorSession(
   );
   const onDocChange = () => autosaver.schedule();
 
-  const editorConfig = (f: FileRecord): EditorConfig => ({
+  const editorConfig = (f: EditorDoc): EditorConfig => ({
     ...config,
     ariaLabel: config.label(f.name),
   });
@@ -80,10 +84,10 @@ export function createEditorSession(
     cache.delete(file.id);
     cache.set(file.id, { state: view.state, scrollTop });
     while (cache.size > STATE_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-    void filesRepo.saveViewState(file.id, view.state.selection.main.head, scrollTop);
+    void storeFor(file.id).saveViewState(file.id, view.state.selection.main.head, scrollTop);
   };
 
-  const applyLanguage = (v: EditorView, f: FileRecord) => {
+  const applyLanguage = (v: EditorView, f: EditorDoc) => {
     if (!f.languageId) {
       v.dispatch({ effects: languageCompartment.reconfigure([]) });
       return;
@@ -99,12 +103,12 @@ export function createEditorSession(
       });
   };
 
-  const doShow = async (fileId: string): Promise<FileRecord | null> => {
+  const doShow = async (fileId: string): Promise<EditorDoc | null> => {
     if (!view) return null;
     if (file?.id === fileId) return file;
     await autosaver.flush();
     stash();
-    const next = await filesRepo.get(fileId);
+    const next = await storeFor(fileId).get(fileId);
     const v = view;
     if (!v) return null;
     if (!next) {
@@ -159,14 +163,14 @@ export function createEditorSession(
     },
 
     /** Shows a file, reusing its cached EditorState if it was open before. Calls are serialised. */
-    show(fileId: string): Promise<FileRecord | null> {
+    show(fileId: string): Promise<EditorDoc | null> {
       const run = chain.then(() => doShow(fileId));
       chain = run.catch(() => {});
       return run;
     },
 
     /** The file record changed elsewhere (rename): refresh label and language, keep the text. */
-    updateFile(next: FileRecord) {
+    updateFile(next: EditorDoc) {
       if (!file || file.id !== next.id || !view) return;
       const renamed = next.name !== file.name || next.languageId !== file.languageId;
       file = { ...file, name: next.name, languageId: next.languageId };
@@ -201,7 +205,7 @@ export function createEditorSession(
             at: Date.now(),
           });
         }
-        void filesRepo.saveViewState(
+        void storeFor(file.id).saveViewState(
           file.id,
           view.state.selection.main.head,
           view.scrollDOM.scrollTop,

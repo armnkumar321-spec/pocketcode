@@ -53,6 +53,9 @@ export interface DraftRecord {
   problemSlug: string;
   languageId: LanguageId;
   content: string;
+  /** Cursor and scroll, restored on reopen (added in Stage 4; absent on older rows). */
+  cursor?: number;
+  scrollTop?: number;
   updatedAt: number;
 }
 

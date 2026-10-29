@@ -1,5 +1,6 @@
 import type { Prefs } from '@pocketcode/shared';
 import { db } from '../data/db';
+import { draftsRepo } from '../data/draftsRepo';
 import { filesRepo } from '../data/filesRepo';
 import { journal } from '../data/journal';
 import { prefsRepo } from '../data/prefsRepo';
@@ -15,6 +16,7 @@ export async function boot(): Promise<{ prefs: Prefs }> {
   await db.open(); // runs schema migrations
   // Text journalled while the last page was unloading goes into IndexedDB before anything opens.
   await filesRepo.recoverFromJournal(journal);
+  await draftsRepo.recoverFromJournal(journal);
   const before = Date.now() - TOMBSTONE_TTL_MS;
   await Promise.all([filesRepo.purgeDeleted(before), projectsRepo.purgeDeleted(before)]);
   const prefs = await prefsRepo.get();

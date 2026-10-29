@@ -5,9 +5,16 @@ import type {
   ErrorResponse,
   LoginBody,
   Me,
+  ProblemDetail,
+  ProblemList,
+  Progress,
   Run,
   SignupBody,
+  Submission,
+  SubmissionSummary,
+  TagList,
 } from '@pocketcode/shared/api';
+import type { LanguageId } from '@pocketcode/shared';
 import { metaRepo } from './metaRepo';
 
 const BASE = '/api/v1';
@@ -82,8 +89,30 @@ export const api = {
       body,
       await deviceHeaders(),
     ),
+  problems: (params: Record<string, string | undefined>) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter((e): e is [string, string] => !!e[1]),
+    ).toString();
+    return request<ProblemList>('GET', `/problems${qs ? `?${qs}` : ''}`);
+  },
+  problem: (slug: string) => request<ProblemDetail>('GET', `/problems/${encodeURIComponent(slug)}`),
+  tags: () => request<TagList>('GET', '/tags'),
+  submit: (slug: string, body: { languageId: LanguageId; source: string }) =>
+    request<{ id: string; verdict: 'queued'; pollAfterMs: number }>(
+      'POST',
+      `/problems/${encodeURIComponent(slug)}/submissions`,
+      body,
+    ),
+  submission: (id: string) => request<Submission>('GET', `/submissions/${encodeURIComponent(id)}`),
+  submissions: (slug: string) =>
+    request<{ submissions: SubmissionSummary[] }>(
+      'GET',
+      `/submissions?problem=${encodeURIComponent(slug)}`,
+    ),
+  progress: () => request<Progress>('GET', '/me/progress'),
+
   getRun: async (id: string) =>
     request<Run>('GET', `/runs/${encodeURIComponent(id)}`, undefined, await deviceHeaders()),
 };
 
-export type { Me, Run };
+export type { Me, ProblemDetail, ProblemList, Run, Submission, SubmissionSummary };

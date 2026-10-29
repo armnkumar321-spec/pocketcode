@@ -13,7 +13,10 @@ import { usePrefs, useT } from './prefs';
 export function RootLayout() {
   const { editor, locale } = usePrefs();
   const rail = useMediaQuery(MQ.rail);
-  const inEditor = useMatch('/projects/:projectId/*') !== null;
+  // Full-screen work views (editor, problem page) hide the bottom nav; they have their own back.
+  const inProject = useMatch('/projects/:projectId/*') !== null;
+  const inProblem = useMatch('/problems/:slug') !== null;
+  const inEditor = inProject || inProblem;
 
   useEffect(() => {
     applyTheme(editor.theme);

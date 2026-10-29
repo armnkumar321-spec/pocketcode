@@ -5,6 +5,7 @@ import {
   validateFileName,
 } from '@pocketcode/shared';
 import { db as defaultDb, type FileKind, type FileRecord, type PocketDB } from './db';
+import { DRAFT_PREFIX } from './draftsRepo';
 import type { Journal } from './journal';
 import { fail, ok, type Result } from './results';
 import { descendantIds, uniqueName } from './tree';
@@ -237,6 +238,8 @@ export function createFilesRepo(db: PocketDB = defaultDb) {
     async recoverFromJournal(journal: Journal): Promise<number> {
       let recovered = 0;
       for (const entry of journal.entries()) {
+        // Problem drafts are journalled too; draftsRepo recovers those.
+        if (entry.fileId.startsWith(DRAFT_PREFIX)) continue;
         const file = await db.files.get(entry.fileId);
         if (!file || file.deletedAt !== null || entry.at <= file.updatedAt) {
           journal.remove(entry.fileId);

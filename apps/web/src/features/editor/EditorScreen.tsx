@@ -5,32 +5,27 @@ import { Drawer } from 'vaul';
 import { getLanguage } from '@pocketcode/shared';
 import { usePrefs, useT } from '../../app/prefs';
 import { useUiStore } from '../../app/uiStore';
-import type { FileRecord } from '../../data/db';
+import type { EditorDoc } from '../../data/docStore';
 import { filesRepo } from '../../data/filesRepo';
 import { useLiveQuery } from '../../data/live';
 import { metaRepo } from '../../data/metaRepo';
-import { prefsRepo } from '../../data/prefsRepo';
 import { projectsRepo } from '../../data/projectsRepo';
 import { tabsRepo } from '../../data/tabsRepo';
-import { downloadText } from '../../lib/download';
-import { registerFlush } from '../../lib/flushRegistry';
-import { MQ, defaultWordWrap, useMediaQuery } from '../../lib/media';
+import { MQ, useMediaQuery } from '../../lib/media';
 import { useOnline } from '../../lib/useOnline';
 import { EmptyState } from '../../ui/EmptyState';
-import { BackIcon, MoreIcon, PlayIcon, SidebarIcon, FolderIcon } from '../../ui/icons';
+import { BackIcon, PlayIcon, SidebarIcon, FolderIcon } from '../../ui/icons';
 import { IconButton } from '../../ui/IconButton';
-import { Menu } from '../../ui/Menu';
 import { SaveIndicator } from '../../ui/SaveIndicator';
 import { ConsolePanel } from '../console/ConsolePanel';
 import { ConsoleSheet } from '../console/ConsoleSheet';
 import { runCurrent } from '../console/runCurrent';
 import { useRunView } from '../console/useRunView';
 import { queryClient } from '../../data/queryClient';
-import { flushOnHide } from './autosave';
-import { setSearchLabels } from './cm-extensions/setup';
-import { editorCommands } from './editorCommands';
+import { EditorActionsMenu } from './EditorActionsMenu';
 import { EditorHost } from './EditorHost';
 import { editorSession } from './editorSession';
+import { useEditorSetup } from './useEditorSetup';
 import { FilesPanel } from './FilesPanel';
 import { FileTabs } from './FileTabs';
 import { SymbolToolbar } from './SymbolToolbar';
@@ -54,7 +49,7 @@ export function EditorScreen() {
   );
   const files = useLiveQuery(() => filesRepo.listByProject(projectId), [projectId]);
   const tabs = useLiveQuery(() => tabsRepo.openFiles(projectId), [projectId]);
-  const [loaded, setShown] = useState<FileRecord | null>(null);
+  const [loaded, setShown] = useState<EditorDoc | null>(null);
   // Only the file the URL names counts as shown (a stale result for an old URL is ignored).
   const shown = fileId && loaded?.id === fileId ? loaded : null;
 
@@ -64,43 +59,9 @@ export function EditorScreen() {
   const setDrawerOpen = useUiStore((s) => s.setFilesDrawerOpen);
   const treePaneOpen = useUiStore((s) => s.treePaneOpen);
   const setTreePaneOpen = useUiStore((s) => s.setTreePaneOpen);
-  const toast = useUiStore((s) => s.toast);
 
   const fileUrl = useCallback((id: string) => `/projects/${projectId}/files/${id}`, [projectId]);
-  const wordWrap = prefs.editor.wordWrap ?? defaultWordWrap();
-
-  // Editor config follows prefs and locale.
-  useEffect(() => {
-    editorSession.configure({
-      wordWrap,
-      tabSize: prefs.editor.tabSize,
-      fontSize: prefs.editor.fontSize,
-      lineHeight: prefs.editor.lineHeight,
-      label: (name) => t('editor.codeEditor', { name }),
-    });
-    setSearchLabels({
-      find: t('search.find'),
-      replace: t('search.replace'),
-      next: t('search.next'),
-      prev: t('search.prev'),
-      replaceOne: t('search.replaceOne'),
-      replaceAll: t('search.replaceAll'),
-      matchCase: t('search.matchCase'),
-      toggleReplace: t('search.toggleReplace'),
-      close: t('search.close'),
-      count: (n, total) => t('search.count', { n, total }),
-      none: t('search.none'),
-    });
-  }, [wordWrap, prefs.editor.tabSize, prefs.editor.fontSize, prefs.editor.lineHeight, t]);
-
-  useEffect(() => {
-    const stopHide = flushOnHide(editorSession.flushForHide);
-    const stopRegistry = registerFlush(editorSession.flushForHide);
-    return () => {
-      stopHide();
-      stopRegistry();
-    };
-  }, []);
+  const { wordWrap } = useEditorSetup();
 
   // No file in the URL: go to the last active tab, else the first file.
   useEffect(() => {
@@ -153,18 +114,6 @@ export function EditorScreen() {
     setDrawerOpen(false);
     navigate(fileUrl(id), { replace: true });
   };
-
-  const withView = (fn: (v: NonNullable<typeof editorSession.view>) => unknown) => () => {
-    const v = editorSession.view;
-    if (v) void fn(v);
-  };
-
-  const clipboard = (op: 'copy' | 'paste') =>
-    withView(async (v) => {
-      const res = await editorCommands[op](v);
-      if (res === 'unavailable') toast({ message: t('editor.clipboardUnavailable') });
-      else if (op === 'copy') toast({ message: t('editor.copied'), durationMs: 1500 });
-    });
 
   if (project === null) {
     return (
@@ -242,34 +191,7 @@ export function EditorScreen() {
             <PlayIcon width={16} height={16} />
             {online ? t('editor.run') : t('editor.needsConnection')}
           </button>
-          <Menu
-            restoreFocus={false}
-            trigger={
-              <IconButton label={t('common.more')} disabled={!shown}>
-                <MoreIcon />
-              </IconButton>
-            }
-            items={[
-              { label: t('editor.find'), onSelect: withView(editorCommands.find) },
-              { label: t('editor.selectAll'), onSelect: withView(editorCommands.selectAll) },
-              { label: t('editor.selectLine'), onSelect: withView(editorCommands.selectLine) },
-              { label: t('editor.copy'), onSelect: clipboard('copy') },
-              { label: t('editor.paste'), onSelect: clipboard('paste') },
-              { label: t('editor.foldAll'), onSelect: withView(editorCommands.foldAll) },
-              { label: t('editor.unfoldAll'), onSelect: withView(editorCommands.unfoldAll) },
-              {
-                label: t('editor.wordWrap'),
-                checked: wordWrap,
-                onSelect: () => void prefsRepo.update({ editor: { wordWrap: !wordWrap } }),
-              },
-              {
-                label: t('editor.download'),
-                onSelect: withView(
-                  (v) => current && downloadText(current.name, v.state.doc.toString()),
-                ),
-              },
-            ]}
-          />
+          <EditorActionsMenu wordWrap={wordWrap} disabled={!shown} />
         </div>
       </header>
 

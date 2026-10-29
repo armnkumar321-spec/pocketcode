@@ -91,3 +91,29 @@ test('guests can run without an account (device quota)', async ({ page }) => {
   await press(page, consoleEl.getByRole('tab', { name: 'Output' }));
   await expect(consoleEl.getByTestId('stdout')).toHaveText('5\n', { timeout: 20_000 });
 });
+
+test('Stage 4 gate: find, solve and see Accepted on a real problem in under 2 minutes', async ({
+  page,
+}) => {
+  const started = Date.now();
+  const email = `solve-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  await page.goto('/signup?next=/problems');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('a long enough passphrase');
+  await press(page, page.getByRole('button', { name: 'Create account' }));
+  await expect(page.getByText(`Check ${email} for a link`)).toBeVisible();
+
+  await page.goto('/problems');
+  await page.getByLabel('Search problems').fill('sum of two');
+  await press(page, page.getByTestId('problem-row').filter({ hasText: 'Sum of Two' }));
+  await press(page, page.getByRole('tab', { name: 'Code' }));
+  await page.getByLabel('Language').selectOption('python3');
+  await replaceCode(page, 'a, b = map(int, input().split())\nprint(a + b)\n');
+  await press(page, page.getByRole('button', { name: 'Submit' }));
+  await expect(page.getByTestId('verdict-sheet').getByTestId('verdict')).toHaveText('Accepted', {
+    timeout: 60_000,
+  });
+  const seconds = (Date.now() - started) / 1000;
+  test.info().annotations.push({ type: 'solve-seconds', description: seconds.toFixed(1) });
+  expect(seconds).toBeLessThan(120);
+});

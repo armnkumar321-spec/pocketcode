@@ -1,6 +1,5 @@
 import { createBrowserRouter } from 'react-router';
 import { HomeScreen } from '../features/home/HomeScreen';
-import { ProblemsScreen } from '../features/problems/ProblemsScreen';
 import { ProjectsScreen } from '../features/projects/ProjectsScreen';
 import { RootLayout, RouteError } from './RootLayout';
 
@@ -10,6 +9,10 @@ import { RootLayout, RouteError } from './RootLayout';
  */
 const editorRoute = () =>
   import('../features/editor/EditorScreen').then((m) => ({ Component: m.EditorRoute }));
+const problemsRoute = () =>
+  import('../features/problems/routes').then((m) => ({ Component: m.ProblemsListRoute }));
+const problemRoute = () =>
+  import('../features/problems/routes').then((m) => ({ Component: m.ProblemRoute }));
 const settingsRoute = () =>
   import('../features/settings/SettingsScreen').then((m) => ({ Component: m.SettingsRoute }));
 const auth =
@@ -26,7 +29,8 @@ export const router = createBrowserRouter([
       { path: 'projects', element: <ProjectsScreen /> },
       { path: 'projects/:projectId', lazy: editorRoute },
       { path: 'projects/:projectId/files/:fileId', lazy: editorRoute },
-      { path: 'problems', element: <ProblemsScreen /> },
+      { path: 'problems', lazy: problemsRoute },
+      { path: 'problems/:slug', lazy: problemRoute },
       { path: 'settings', lazy: settingsRoute },
       { path: 'login', lazy: auth('LoginRoute') },
       { path: 'signup', lazy: auth('SignupRoute') },

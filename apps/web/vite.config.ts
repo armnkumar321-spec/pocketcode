@@ -38,6 +38,20 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // The API is never served from the cache (Blueprint §14): runs and auth need the network.
         navigateFallbackDenylist: [/^\/api\//],
+        // Blueprint §14: problem statements are cached stale-while-revalidate after first view,
+        // so opened problems can be read offline. Nothing else under /api is cached.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' && /^\/api\/v1\/(problems(\/[a-z0-9-]+)?|tags)$/.test(url.pathname),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'problem-statements',
+              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],
