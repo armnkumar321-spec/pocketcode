@@ -29,6 +29,7 @@ const received: {
   body: Record<string, unknown> | null;
 }[] = [];
 let script: Scripted[] = [];
+let batchScript: Scripted[] = [];
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -46,6 +47,35 @@ beforeAll(async () => {
         return;
       }
       res.setHeader('content-type', 'application/json');
+      if (req.method === 'POST' && req.url?.startsWith('/submissions/batch')) {
+        const n = (JSON.parse(raw) as { submissions: unknown[] }).submissions.length;
+        res
+          .writeHead(201)
+          .end(JSON.stringify(Array.from({ length: n }, (_, i) => ({ token: `b-${i}` }))));
+        return;
+      }
+      if (req.method === 'GET' && req.url?.startsWith('/submissions/batch')) {
+        const tokens = new URL(req.url, 'http://x').searchParams.get('tokens')!.split(',');
+        res.writeHead(200).end(
+          JSON.stringify({
+            submissions: tokens.map((t) => {
+              const i = Number(t.slice(2));
+              const s = batchScript[i]!;
+              return {
+                stdout: s.stdout ? b64(s.stdout) : null,
+                stderr: null,
+                compile_output: s.compile_output ? b64(s.compile_output) : null,
+                message: null,
+                exit_code: 0,
+                time: '0.010',
+                memory: 2000,
+                status: s.status,
+              };
+            }),
+          }),
+        );
+        return;
+      }
       if (req.method === 'POST' && req.url?.startsWith('/submissions')) {
         res.writeHead(201).end(JSON.stringify({ token: 'tok-1' }));
         return;
@@ -160,5 +190,50 @@ describe('Judge0Provider', () => {
     ]);
     expect([7, 9, 10, 11, 12].map((id) => at(id))).toEqual(Array(5).fill('runtime_error'));
     expect(at(11, 262000)).toBe('memory_limit');
+  });
+
+  it('submits a whole batch and stops reporting at the first rejected result', async () => {
+    received.length = 0;
+    batchScript = [
+      { status: { id: 3, description: 'Accepted' }, stdout: 'a\n' },
+      { status: { id: 3, description: 'Accepted' }, stdout: 'WRONG\n' },
+      { status: { id: 3, description: 'Accepted' }, stdout: 'c\n' },
+    ];
+    const seen: number[] = [];
+    const results = await new Judge0Provider(baseUrl, 'secret').runBatch(
+      req,
+      ['1', '2', '3'],
+      (i, r) => {
+        seen.push(i);
+        return r.stdout === 'WRONG\n' ? 'stop' : 'continue';
+      },
+    );
+    expect(seen).toEqual([0, 1]);
+    expect(results.map((r) => r.stdout)).toEqual(['a\n', 'WRONG\n']);
+    const batch = received.find((r) => r.method === 'POST')!;
+    expect(batch.url).toBe('/submissions/batch?base64_encoded=true');
+    expect(
+      (batch.body as { submissions: { stdin: string; enable_network: boolean }[] }).submissions.map(
+        (s) => s.stdin,
+      ),
+    ).toEqual(['1', '2', '3'].map(b64));
+  });
+
+  it('reports a batch compile error once', async () => {
+    batchScript = [0, 1].map(() => ({
+      status: { id: 6, description: 'Compilation Error' },
+      compile_output: 'nope',
+    }));
+    const seen: string[] = [];
+    const results = await new Judge0Provider(baseUrl, 'secret').runBatch(
+      req,
+      ['1', '2'],
+      (_i, r) => {
+        seen.push(r.outcome);
+        return 'continue';
+      },
+    );
+    expect(seen).toEqual(['compile_error']);
+    expect(results).toHaveLength(1);
   });
 });

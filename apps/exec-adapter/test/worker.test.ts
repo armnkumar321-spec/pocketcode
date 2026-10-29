@@ -44,6 +44,9 @@ const ok: ProviderResult = {
   truncated: false,
 };
 
+/** Runs report by executionId, submissions by submissionId. */
+const idOf = (m: RunResultJob) => ('executionId' in m ? m.executionId : m.submissionId);
+
 describe.skipIf(!reachable)('run worker', () => {
   const prefix = `t${randomUUID().slice(0, 8)}`;
   const runs = new Queue<RunJob>(QUEUES.runs, { connection, prefix });
@@ -57,6 +60,7 @@ describe.skipIf(!reachable)('run worker', () => {
   const provider: ExecutionProvider = {
     name: 'fake',
     health: async () => true,
+    runBatch: async () => [],
     run: async (req) => {
       calls++;
       if (req.source === 'flaky' && calls === 1) throw new ProviderError('docker hiccup');
@@ -90,8 +94,8 @@ describe.skipIf(!reachable)('run worker', () => {
   it('reports started then completed for a run', async () => {
     const j = job('print("hi")');
     await runs.add('run', j, { jobId: j.executionId });
-    await until(() => received.filter((m) => m.executionId === j.executionId).length === 2);
-    const mine = received.filter((m) => m.executionId === j.executionId);
+    await until(() => received.filter((m) => idOf(m) === j.executionId).length === 2);
+    const mine = received.filter((m) => idOf(m) === j.executionId);
     expect(mine.map((m) => m.type)).toEqual(['started', 'completed']);
     expect(mine[1]).toMatchObject({ provider: 'fake', result: ok });
   });
@@ -101,20 +105,18 @@ describe.skipIf(!reachable)('run worker', () => {
     const flaky = job('flaky');
     await runs.add('run', flaky, { jobId: flaky.executionId, attempts: 2 });
     await until(() =>
-      received.some((m) => m.executionId === flaky.executionId && m.type === 'completed'),
+      received.some((m) => idOf(m) === flaky.executionId && m.type === 'completed'),
     );
     expect(
-      received.find((m) => m.executionId === flaky.executionId && m.type === 'completed'),
+      received.find((m) => idOf(m) === flaky.executionId && m.type === 'completed'),
     ).toMatchObject({ result: ok });
 
     const broken = job('broken');
     await runs.add('run', broken, { jobId: broken.executionId, attempts: 2 });
     await until(() =>
-      received.some((m) => m.executionId === broken.executionId && m.type === 'completed'),
+      received.some((m) => idOf(m) === broken.executionId && m.type === 'completed'),
     );
-    const done = received.find(
-      (m) => m.executionId === broken.executionId && m.type === 'completed',
-    );
+    const done = received.find((m) => idOf(m) === broken.executionId && m.type === 'completed');
     expect(done).toMatchObject({ result: { outcome: 'internal_error' } });
   });
 });

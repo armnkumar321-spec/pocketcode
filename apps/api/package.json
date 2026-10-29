@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
-    "openapi": "tsx src/scripts/openapi.ts"
+    "openapi": "tsx src/scripts/openapi.ts",
+    "problems:import": "tsx --env-file-if-exists=.env src/scripts/importProblems.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.3",
@@ -27,6 +28,7 @@
     "ioredis": "5.11.1",
     "postgres": "3.4.9",
     "uuid": "14.0.3",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

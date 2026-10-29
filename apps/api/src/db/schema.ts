@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   customType,
+  doublePrecision,
+  primaryKey,
   index,
   integer,
   jsonb,
@@ -31,6 +33,21 @@ const stamps = {
 };
 
 export const userRole = pgEnum('user_role', ['user', 'admin']);
+export const difficulty = pgEnum('difficulty', ['easy', 'medium', 'hard']);
+export const checkerKind = pgEnum('checker_kind', ['exact', 'token', 'float']);
+export const problemStatus = pgEnum('problem_status', ['draft', 'published']);
+export const verdict = pgEnum('verdict', [
+  'queued',
+  'running',
+  'AC',
+  'WA',
+  'TLE',
+  'MLE',
+  'RE',
+  'CE',
+  'IE',
+]);
+export const progressStatus = pgEnum('progress_status', ['attempted', 'solved']);
 export const authTokenType = pgEnum('auth_token_type', ['verify', 'reset']);
 export const fileKind = pgEnum('file_kind', ['file', 'folder']);
 export const runStatus = pgEnum('run_status', ['queued', 'running', 'completed']);
@@ -202,4 +219,144 @@ export const auditEvents = pgTable(
     ...stamps,
   },
   (t) => [index().on(t.userId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------- Stage 4: problems
+
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
+export const problems = pgTable(
+  'problems',
+  {
+    id: uuid().primaryKey(),
+    slug: text().notNull().unique(),
+    title: text().notNull(),
+    statementMd: text().notNull(),
+    inputFormat: text().notNull().default(''),
+    outputFormat: text().notNull().default(''),
+    constraintsMd: text().notNull().default(''),
+    difficulty: difficulty().notNull(),
+    timeLimitMs: integer().notNull(),
+    memoryLimitKb: integer().notNull(),
+    checker: checkerKind().notNull().default('exact'),
+    floatEpsilon: doublePrecision().notNull().default(1e-6),
+    status: problemStatus().notNull().default('draft'),
+    /** Hash of the imported package: re-imports of unchanged problems are no-ops. */
+    contentHash: text().notNull(),
+    /** Full-text search over title (weight A) and statement (weight B). */
+    search: tsvector().generatedAlwaysAs(
+      sql`setweight(to_tsvector('simple', coalesce(title, '')), 'A') || setweight(to_tsvector('simple', coalesce(statement_md, '')), 'B')`,
+    ),
+    ...stamps,
+  },
+  (t) => [index('problems_search_idx').using('gin', t.search), index().on(t.status, t.difficulty)],
+);
+
+export const tags = pgTable('tags', {
+  id: uuid().primaryKey(),
+  slug: text().notNull().unique(),
+  name: text().notNull(),
+  ...stamps,
+});
+
+export const problemTags = pgTable(
+  'problem_tags',
+  {
+    problemId: uuid()
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    tagId: uuid()
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+    ...stamps,
+  },
+  (t) => [primaryKey({ columns: [t.problemId, t.tagId] }), index().on(t.tagId)],
+);
+
+/** Hidden cases are never returned by any public endpoint (Blueprint §8, §16). */
+export const testCases = pgTable(
+  'test_cases',
+  {
+    id: uuid().primaryKey(),
+    problemId: uuid()
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    ordinal: integer().notNull(),
+    isSample: boolean().notNull().default(false),
+    input: text().notNull(),
+    expectedOutput: text().notNull(),
+    weight: integer().notNull().default(1),
+    ...stamps,
+  },
+  (t) => [uniqueIndex().on(t.problemId, t.ordinal)],
+);
+
+export const submissions = pgTable(
+  'submissions',
+  {
+    id: uuid().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    problemId: uuid()
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    languageId: text().notNull(),
+    /** Submission source is user data and kept (Blueprint §10). */
+    source: text().notNull(),
+    sourceHash: text().notNull(),
+    verdict: verdict().notNull().default('queued'),
+    passedCount: integer().notNull().default(0),
+    totalCount: integer().notNull(),
+    maxTimeMs: integer(),
+    maxMemoryKb: integer(),
+    firstFailedOrdinal: integer(),
+    firstFailedIsSample: boolean(),
+    /** Checker message for the first failure; stored only when that test is a sample. */
+    firstFailedMessage: text(),
+    compileOutput: text().notNull().default(''),
+    provider: text(),
+    startedAt: ts(),
+    completedAt: ts(),
+    ...stamps,
+  },
+  (t) => [index().on(t.userId, t.problemId, t.createdAt), index().on(t.verdict, t.createdAt)],
+);
+
+export const submissionResults = pgTable(
+  'submission_results',
+  {
+    id: uuid().primaryKey(),
+    submissionId: uuid()
+      .notNull()
+      .references(() => submissions.id, { onDelete: 'cascade' }),
+    testCaseId: uuid()
+      .notNull()
+      .references(() => testCases.id, { onDelete: 'cascade' }),
+    ordinal: integer().notNull(),
+    verdict: verdict().notNull(),
+    timeMs: integer(),
+    memoryKb: integer(),
+    /** Excerpts only for sample cases (Blueprint §8). */
+    stdoutExcerpt: text(),
+    ...stamps,
+  },
+  (t) => [index().on(t.submissionId)],
+);
+
+export const userProblemStatus = pgTable(
+  'user_problem_status',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    problemId: uuid()
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    status: progressStatus().notNull(),
+    firstSolvedAt: ts(),
+    bestSubmissionId: uuid(),
+    ...stamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.problemId] })],
 );
