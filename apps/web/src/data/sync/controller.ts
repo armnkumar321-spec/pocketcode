@@ -150,6 +150,13 @@ export async function stop(): Promise<void> {
   setStatus('off');
 }
 
+/** After the account is deleted on the server: stop, then drop its copies from this device. */
+export async function forgetAccount(): Promise<void> {
+  const id = userId ?? (await metaRepo.getAccountId());
+  await stop();
+  if (id) await engine.forgetAccount(id);
+}
+
 export async function uploadLocal(): Promise<number> {
   if (!userId) return 0;
   const n = await engine.uploadLocal(userId);

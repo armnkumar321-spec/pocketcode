@@ -12,6 +12,7 @@ const load = () => (loading ??= import('../data/sync/controller'));
 export const syncControl = {
   start: () => load().then((c) => c.start()),
   stop: () => load().then((c) => c.stop()),
+  forgetAccount: () => load().then((c) => c.forgetAccount()),
   now: () => load().then((c) => c.syncNow()),
   uploadLocal: () => load().then((c) => c.uploadLocal()),
   localOnlyCount: () => load().then((c) => c.localOnlyCount()),

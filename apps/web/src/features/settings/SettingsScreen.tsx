@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, type EditorPrefs, type Locale } from '@pocketcode/shared';
 import { usePrefs, useT } from '../../app/prefs';
 import { prefsRepo } from '../../data/prefsRepo';
@@ -214,6 +215,14 @@ export function SettingsScreen() {
             <p className="text-sm text-muted">
               {t('settings.version', { version: __APP_VERSION__ })}
             </p>
+            <div className="flex gap-4 text-sm">
+              <Link to="/privacy" className="text-accent">
+                {t('legal.privacy')}
+              </Link>
+              <Link to="/terms" className="text-accent">
+                {t('legal.terms')}
+              </Link>
+            </div>
           </Group>
         </div>
       </main>

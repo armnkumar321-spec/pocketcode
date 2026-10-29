@@ -15,6 +15,8 @@ const problemRoute = () =>
   import('../features/problems/routes').then((m) => ({ Component: m.ProblemRoute }));
 const settingsRoute = () =>
   import('../features/settings/SettingsScreen').then((m) => ({ Component: m.SettingsRoute }));
+const legal = (name: 'PrivacyRoute' | 'TermsRoute') => () =>
+  import('../features/legal/LegalScreen').then((m) => ({ Component: m[name] }));
 const auth =
   (name: 'LoginRoute' | 'SignupRoute' | 'VerifyRoute' | 'ForgotRoute' | 'ResetRoute') => () =>
     import('../features/auth/AuthScreens').then((m) => ({ Component: m[name] }));
@@ -37,6 +39,8 @@ export const router = createBrowserRouter([
       { path: 'verify', lazy: auth('VerifyRoute') },
       { path: 'forgot', lazy: auth('ForgotRoute') },
       { path: 'reset', lazy: auth('ResetRoute') },
+      { path: 'privacy', lazy: legal('PrivacyRoute') },
+      { path: 'terms', lazy: legal('TermsRoute') },
     ],
   },
 ]);

@@ -1,5 +1,6 @@
 // Types only: the zod schemas stay on the server and out of the web bundle.
 import type {
+  AccountExport,
   CreateRunBody,
   ErrorCode,
   ErrorResponse,
@@ -81,6 +82,8 @@ export const api = {
   signup: (body: SignupBody) => request<{ status: 'accepted' }>('POST', '/auth/signup', body),
   login: (body: LoginBody) => request<Me>('POST', '/auth/login', body),
   logout: () => request<void>('POST', '/auth/logout', {}),
+  exportAccount: () => request<AccountExport>('GET', '/me/export'),
+  deleteAccount: (password: string) => request<void>('DELETE', '/me', { password }),
   verifyEmail: (token: string) => request<void>('POST', '/auth/verify-email', { token }),
   forgotPassword: (email: string) =>
     request<{ status: 'accepted' }>('POST', '/auth/password/forgot', { email }),

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, lt, sql } from 'drizzle-orm';
 import {
   MAX_EDITABLE_FILE_BYTES,
   SYNC,
@@ -258,4 +258,28 @@ export async function push(
     for (const item of body.files) fileResults.push(await pushFile(tx, userId, item));
     return { projects: projectResults, files: fileResults };
   });
+}
+
+/**
+ * Drops tombstones older than `before` (Blueprint §14: 30 days). A deleted project takes its files
+ * with it; a deleted folder stays while a live file still points at it.
+ */
+export async function purgeTombstones(
+  db: Db,
+  before: Date,
+): Promise<{ projects: number; files: number }> {
+  const p = await db
+    .delete(projects)
+    .where(lt(projects.deletedAt, before))
+    .returning({ id: projects.id });
+  const f = await db
+    .delete(files)
+    .where(
+      and(
+        lt(files.deletedAt, before),
+        sql`not exists (select 1 from ${files} as c where c.parent_id = ${files.id} and c.deleted_at is null)`,
+      ),
+    )
+    .returning({ id: files.id });
+  return { projects: p.length, files: f.length };
 }

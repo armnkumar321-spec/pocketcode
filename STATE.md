@@ -1,18 +1,38 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-29 (session 3)_
+_Last updated: 2026-10-29 (session 3, Stage 5 started)_
 
 ## Current stage
 
-**Stage 4: Competitive programming + sync. Done and verified on this machine; waiting for your phone check and OK to start Stage 5.**
+**Stage 5: Hardening + launch. In progress.** Stage 4 is done on this machine (phone check pending, see "Phone check (Stage 4)").
 
-Stage 4 "done when" status:
+Launch gate (Blueprint §16) and Stage 5 list:
 
-- [x] **Find, solve and see Accepted on a real problem in under 2 minutes.** Full-stack e2e passes on all 4 profiles (real API, queue and Docker sandbox).
-- [x] **Hidden tests never leak.** API tests check every problem/submission response.
-- [x] **Sync, with no silent overwrites:** a full-stack e2e on all 4 profiles covers two devices on one account. B edits offline and A edits online. B comes back, gets the conflict sheet with a diff, and chooses Keep both. `main (conflict).py` keeps B's text and reaches A.
+- [ ] Egress test reviewed on the execution VM. Docker sandbox: blocked (abuse suite). Judge0 VM: needs a VM.
+- [x] Abuse suite (fork bomb, infinite output, memory bomb, sleep, network, writes outside the sandbox): Docker sandbox. Judge0 VM: pending.
+- [x] IDOR tests for every owner-scoped endpoint (API tests, incl. sync and /me/export).
+- [ ] Rate limits and quotas under load (k6).
+- [ ] CSP, HSTS and cookie flags verified on the production setup.
+- [ ] Backup restore drill.
+- [x] **Privacy policy, terms, account deletion path live** (session 3). The policy and terms are drafts: the grievance officer and operator name must be filled in and reviewed before launch.
+- [x] **Account export** (Settings → Account → Download my data).
+- [x] **Server tombstone purge after 30 days** (makes the policy's retention true).
+- [ ] Accessibility pass (WCAG 2.2 AA) beyond axe; LCP < 2.5 s on throttled 4G.
+- [ ] Deployment (Mumbai), CI/CD deploy, Sentry/Grafana, runbooks.
+- [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
 
-Stage 3 is done locally (ADR 0002). Two items stay open: Judge0 VM sign-off and the real-device checks below.
+## Stage 5 work done (session 3)
+
+- **API:**
+  - `GET /me/export`: JSON download of account, prefs, live projects/files and submissions with source. `no-store`, 5/hour.
+  - `DELETE /me {password}`: verifies the password (generic 401), deletes the user row so every owned row cascades, ends every session, clears the cookie, and audits `account_deleted` (id only). 5 per 15 min.
+  - `purgeTombstones` (sync service): hourly in `main.ts`. A deleted project takes its files; a deleted folder stays while a live file points at it.
+- **Web:**
+  - `AccountDataSection` under Settings → Account: Download my data, and Delete account. Delete opens a sheet that asks for the password; the confirm button is red.
+  - After deletion, `syncControl.forgetAccount()` stops sync and removes the account's synced copies from this device. Projects made without signing in stay.
+  - `/privacy` and `/terms` (`features/legal/*.md`, lazy, sanitised Markdown, work offline). Linked from Settings → About and from sign-up.
+  - The account pitch no longer says sync is "soon".
+- **Verified:** shared 11, web unit 67, API 51 (new `account.test.ts`, tombstone purge), **e2e 88/88 on 4 profiles with FULLSTACK=1**, including "download my data, then delete the account" and axe and 320 px checks on /privacy and /terms. Shell **193.6 KB gz** (the new i18n strings are in the shell).
 
 ## Done
 
@@ -229,8 +249,8 @@ Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include t
 
 ## Next steps
 
-1. Your phone check of the items above, then your OK for **Stage 5** (hardening + launch gate, Blueprint §20).
-2. Optional sync follow-ups:
-   - a server tombstone purge after 30 days
-   - a "Sync error — tap for details" view
-   - on sign-out, offer to clear this account's local data on shared devices
+1. Your phone check of Stage 4 (the list above), plus the new Settings → Account → Download my data / Delete account.
+2. Security headers: test CSP, HSTS, `Secure` cookie flag in production mode (API + static web server config).
+3. k6 load test for rate limits and run quotas (`infra/load/`).
+4. Backup restore drill script (`pg_dump` → fresh DB → row counts match) with a runbook.
+5. Deploy setup: Dockerfiles for api/exec-adapter/web, CI deploy job, Sentry hooks behind env, runbooks. The Judge0 VM sign-off needs a VM from you.

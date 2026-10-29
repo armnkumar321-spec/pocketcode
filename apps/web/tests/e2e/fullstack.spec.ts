@@ -199,3 +199,55 @@ test('Stage 4 sync gate: two devices, one account, a conflict resolved with Keep
   await expect(page.getByText('main (conflict).py')).toBeVisible({ timeout: 30_000 });
   await contextB.close();
 });
+
+test('Stage 5: download my data, then delete the account (password required, data gone)', async ({
+  page,
+}) => {
+  const email = `del-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  const password = 'a long enough passphrase';
+  await page.goto('/signup?next=/');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await press(page, page.getByRole('button', { name: 'Create account' }));
+  await expect(page.getByText(`Check ${email} for a link`)).toBeVisible();
+  await createProject(page, 'Keep a copy', 'Python 3');
+  const fileId = currentFileId(page);
+  await replaceCode(page, 'print("mine")\n');
+  await waitPushed(page, fileId, 'print("mine")\n');
+
+  await page.goto('/settings');
+  const data = page.getByTestId('account-data');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    press(page, data.getByRole('button', { name: 'Download my data' })),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^pocketcode-export-\d{4}-\d{2}-\d{2}\.json$/);
+  const exported = JSON.parse(
+    await download.createReadStream().then(async (s) => {
+      let text = '';
+      for await (const chunk of s) text += chunk;
+      return text;
+    }),
+  ) as { account: { email: string }; projects: { name: string; files: { content: string }[] }[] };
+  expect(exported.account.email).toBe(email);
+  expect(exported.projects[0]).toMatchObject({ name: 'Keep a copy' });
+  expect(exported.projects[0]!.files[0]!.content).toBe('print("mine")\n');
+
+  await press(page, data.getByRole('button', { name: 'Delete account' }));
+  const sheet = page.getByRole('dialog', { name: 'Delete account?' });
+  await sheet.getByLabel('Password').fill('wrong password here');
+  await press(page, sheet.getByRole('button', { name: 'Delete forever' }));
+  await expect(sheet.getByRole('alert')).toHaveText('Password is incorrect.');
+  await sheet.getByLabel('Password').fill(password);
+  await press(page, sheet.getByRole('button', { name: 'Delete forever' }));
+  await expect(page.getByText('Account deleted.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+
+  // Gone on the server (sign-in fails) and from this device.
+  expect(await storedFile(page, fileId)).toBeUndefined();
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await press(page, page.getByRole('button', { name: 'Sign in' }));
+  await expect(page.getByText('Email or password is incorrect')).toBeVisible();
+});

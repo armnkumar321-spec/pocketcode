@@ -6,6 +6,7 @@ import { api } from '../../data/api';
 import { Button } from '../../ui/Button';
 import { buttonClass } from '../../ui/styles';
 import { SyncSection } from '../sync/SyncSection';
+import { AccountDataSection } from './AccountDataSection';
 import { setMe, useMe } from './session';
 
 /** Settings → Account: who is signed in, or why signing in is worth it. Never required. */
@@ -62,6 +63,7 @@ export function AccountSection() {
           {t('auth.signOut')}
         </Button>
       </div>
+      <AccountDataSection email={me.data.email} />
     </>
   );
 }

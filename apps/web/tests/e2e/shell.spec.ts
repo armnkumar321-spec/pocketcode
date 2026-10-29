@@ -35,7 +35,7 @@ test('every screen passes axe, has no horizontal overflow, and the right navigat
   await expect(page.getByTestId('run-console').getByTestId('stdout')).toBeVisible();
   await expectNoAxeViolations(page);
 
-  for (const path of ['/', '/projects', '/problems', '/settings']) {
+  for (const path of ['/', '/projects', '/problems', '/settings', '/privacy', '/terms']) {
     await page.goto(path);
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await expectNoAxeViolations(page);
@@ -52,7 +52,7 @@ test('no horizontal overflow at 320 px on every screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await createProject(page, 'Narrow project with a long name');
   await expectNoHorizontalOverflow(page);
-  for (const path of ['/', '/projects', '/problems', '/settings']) {
+  for (const path of ['/', '/projects', '/problems', '/settings', '/privacy', '/terms']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoHorizontalOverflow(page);

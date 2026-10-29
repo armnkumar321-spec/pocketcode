@@ -2,6 +2,7 @@ import { useId, type FormEvent, type ReactNode } from 'react';
 import { Drawer } from 'vaul';
 import { useT } from '../app/prefs';
 import { Button } from './Button';
+import type { ButtonVariant } from './styles';
 
 /** A bottom sheet holding a small form (create/rename). Submitting with Enter works. */
 export function FormSheet({
@@ -10,6 +11,8 @@ export function FormSheet({
   title,
   description,
   submitLabel,
+  submitVariant = 'primary',
+  busy = false,
   onSubmit,
   error,
   children,
@@ -19,6 +22,8 @@ export function FormSheet({
   title: string;
   description?: string;
   submitLabel: string;
+  submitVariant?: ButtonVariant;
+  busy?: boolean;
   onSubmit: () => void;
   error?: string | null;
   children: ReactNode;
@@ -59,7 +64,9 @@ export function FormSheet({
               <Button variant="secondary" onClick={() => onOpenChange(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button type="submit">{submitLabel}</Button>
+              <Button type="submit" variant={submitVariant} disabled={busy}>
+                {submitLabel}
+              </Button>
             </div>
           </form>
         </Drawer.Content>

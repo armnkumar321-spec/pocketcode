@@ -285,6 +285,17 @@ export const SignupRoute = withQuery(function SignupScreen() {
             />
           )}
         </Field>
+        <p className="text-xs text-muted">
+          {t('legal.agreePrefix')}{' '}
+          <Link to="/terms" className="text-accent">
+            {t('legal.terms')}
+          </Link>{' '}
+          {t('legal.and')}{' '}
+          <Link to="/privacy" className="text-accent">
+            {t('legal.privacy')}
+          </Link>
+          .
+        </p>
         <Button type="submit" disabled={isSubmitting}>
           {t('auth.submitSignup')}
         </Button>

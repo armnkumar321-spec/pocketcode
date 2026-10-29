@@ -314,6 +314,23 @@ export function createSyncEngine({ db, api, notify }: SyncDeps) {
         return ids.length;
       });
     },
+
+    /** The account was deleted: its synced copies leave this device too; local-only work stays. */
+    async forgetAccount(userId: string): Promise<number> {
+      return db.transaction(
+        'rw',
+        [db.projects, db.files, db.tabs, db.conflicts, db.meta],
+        async () => {
+          const ids = await db.projects.where('ownerId').equals(userId).primaryKeys();
+          await db.files.where('projectId').anyOf(ids).delete();
+          await db.tabs.where('projectId').anyOf(ids).delete();
+          await db.conflicts.where('projectId').anyOf(ids).delete();
+          await db.projects.bulkDelete(ids);
+          await db.meta.bulkDelete([cursorKey(userId), `uploadAsked:${userId}`]);
+          return ids.length;
+        },
+      );
+    },
   };
 }
 

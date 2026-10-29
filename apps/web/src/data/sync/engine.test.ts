@@ -316,6 +316,29 @@ describe('conflict answers', () => {
   });
 });
 
+describe('sync engine: account deleted', () => {
+  it('drops the account’s copies and sync state, keeping device-only projects', async () => {
+    const db = freshDb();
+    await createProjectsRepo(db).create({ name: 'Local', languageId: 'python3' });
+    const { project, file } = await signedInProject(db);
+    const engine = createSyncEngine({ db, api: fakeApi({}).api, notify: async () => {} });
+    await engine.syncOnce(USER);
+    await db.conflicts.put({
+      fileId: file.id,
+      projectId: project.id,
+      theirs: { name: 'x', parentId: null, content: '', deleted: false, version: 1, updatedAt: 0 },
+      detectedAt: 0,
+    });
+
+    expect(await engine.forgetAccount(USER)).toBe(1);
+    expect((await db.projects.toArray()).map((p) => p.name)).toEqual(['Local']);
+    expect(await db.files.where('projectId').equals(project.id).count()).toBe(0);
+    expect(await db.tabs.where('projectId').equals(project.id).count()).toBe(0);
+    expect(await db.conflicts.count()).toBe(0);
+    expect(await db.meta.get(`syncCursor:${USER}`)).toBeUndefined();
+  });
+});
+
 describe('lineDiff', () => {
   it('marks only the changed lines', () => {
     expect(lineDiff('a\nb\nc', 'a\nB\nc')).toEqual([

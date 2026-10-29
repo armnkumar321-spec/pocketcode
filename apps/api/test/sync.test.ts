@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { v7 as uuidv7 } from 'uuid';
 import { eq, sql } from 'drizzle-orm';
-import { files } from '../src/db/schema';
+import { files, projects } from '../src/db/schema';
+import { purgeTombstones } from '../src/modules/sync/service';
 import type { PullResponse, PushResponse } from '@pocketcode/shared/api';
 import { Client, PASSWORD, setupApp, signedInClient, uniqueEmail } from './helpers';
 
@@ -245,6 +246,48 @@ describe('sync', () => {
     commit();
     await writing;
     expect((await pending).files).toMatchObject([{ id: f, content: 'late' }]);
+  });
+
+  it('purges tombstones after the TTL, keeping a deleted folder that still has a live file', async () => {
+    const { a } = await twoDevices();
+    const p = uuidv7();
+    const gone = uuidv7();
+    const dir = uuidv7();
+    const child = uuidv7();
+    const keep = uuidv7();
+    const old = uuidv7();
+    await push(a, {
+      projects: [project(p), project(old, { name: 'Old' })],
+      files: [
+        file(gone, p, { name: 'gone.cpp' }),
+        file(dir, p, { name: 'src', kind: 'folder', content: '' }),
+        file(child, p, { name: 'live.cpp', parentId: dir }),
+        file(keep, p, { name: 'recent.cpp' }),
+      ],
+    });
+    await push(a, {
+      projects: [project(old, { name: 'Old', baseVersion: 1, deleted: true })],
+      files: [
+        file(gone, p, { name: 'gone.cpp', baseVersion: 1, deleted: true }),
+        file(dir, p, { name: 'src', kind: 'folder', content: '', baseVersion: 1, deleted: true }),
+        file(keep, p, { name: 'recent.cpp', baseVersion: 1, deleted: true }),
+      ],
+    });
+    // A deleted folder with a live child is only reachable through the database (push revives it).
+    await deps.db.update(files).set({ deletedAt: new Date() }).where(eq(files.id, dir));
+    const longAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    await deps.db
+      .update(files)
+      .set({ deletedAt: longAgo })
+      .where(sql`${files.id} in (${gone}, ${dir})`);
+    await deps.db.update(projects).set({ deletedAt: longAgo }).where(eq(projects.id, old));
+
+    await purgeTombstones(deps.db, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+    const left = (
+      await deps.db.select({ id: files.id }).from(files).where(eq(files.projectId, p))
+    ).map((r) => r.id);
+    expect(left.sort()).toEqual([dir, child, keep].sort());
+    expect(await deps.db.select().from(projects).where(eq(projects.id, old))).toEqual([]);
   });
 
   it('requires a session', async () => {
