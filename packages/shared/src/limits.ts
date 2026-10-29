@@ -24,6 +24,8 @@ export const RUN_LIMITS = {
 } as const;
 
 /** Blueprint §10 quotas. */
+export const SUBMIT_QUOTAS = { userPerDay: 100, concurrentPerUser: 1 } as const;
+
 export const RUN_QUOTAS = {
   userPerDay: 300,
   guestPerDay: 50,

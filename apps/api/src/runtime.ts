@@ -1,5 +1,5 @@
 import { Queue } from 'bullmq';
-import { QUEUES, redisConnectionOptions, type RunJob } from '@pocketcode/shared';
+import { QUEUES, redisConnectionOptions, type RunJob, type SubmitJob } from '@pocketcode/shared';
 import { createDb } from './db/client';
 import type { Deps } from './deps';
 import type { Config } from './platform/config';
@@ -22,6 +22,16 @@ export function createRuntime(config: Config, mailer?: Mailer) {
       removeOnFail: 1000,
     },
   });
+  const submitQueue = new Queue<SubmitJob>(QUEUES.submissions, {
+    connection,
+    prefix: config.QUEUE_PREFIX,
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: 'fixed', delay: 1000 },
+      removeOnComplete: 200,
+      removeOnFail: 200,
+    },
+  });
   const deps: Deps = {
     config,
     db,
@@ -32,12 +42,14 @@ export function createRuntime(config: Config, mailer?: Mailer) {
         ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM)
         : new MemoryMailer()),
     runQueue,
+    submitQueue,
   };
   return {
     deps,
     connection,
     async close() {
       await runQueue.close();
+      await submitQueue.close();
       redis.disconnect();
       await sql.end({ timeout: 5 });
     },

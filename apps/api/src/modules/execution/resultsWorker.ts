@@ -4,6 +4,7 @@ import { QUEUES, RUN_LIMITS, type RunResultJob } from '@pocketcode/shared';
 import type { Db } from '../../db/client';
 import { executions } from '../../db/schema';
 import type { Redis } from '../../platform/redis';
+import { applySubmissionOutcome, markSubmissionRunning } from '../problems/judging';
 import { releaseRunLock } from './quota';
 
 const STALE_AFTER_MS = 2 * 60 * 1000;
@@ -20,8 +21,14 @@ const cap = (s: string) => {
 const ownerOf = (row: { userId: string | null; guestKey: string | null }) =>
   row.userId ? `u:${row.userId}` : `g:${row.guestKey}`;
 
-/** Applies a result message. Idempotent: a completed run is never overwritten. */
+/**
+ * Applies any message from the exec-adapter. Idempotent: a completed run or submission is
+ * never overwritten by a late duplicate.
+ */
 export async function applyRunResult(db: Db, redis: Redis, msg: RunResultJob): Promise<void> {
+  if (msg.type === 'submission-started')
+    return markSubmissionRunning(db, msg.submissionId, msg.provider, msg.at);
+  if (msg.type === 'submission-completed') return applySubmissionOutcome(db, redis, msg);
   if (msg.type === 'started') {
     await db
       .update(executions)

@@ -1,5 +1,5 @@
 import type { Queue } from 'bullmq';
-import type { RunJob } from '@pocketcode/shared';
+import type { RunJob, SubmitJob } from '@pocketcode/shared';
 import type { Db } from './db/client';
 import type { Config } from './platform/config';
 import type { Mailer } from './platform/mailer';
@@ -12,4 +12,5 @@ export interface Deps {
   redis: Redis;
   mailer: Mailer;
   runQueue: Queue<RunJob>;
+  submitQueue: Queue<SubmitJob>;
 }

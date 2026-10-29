@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { Deps } from './deps';
 import { authRoutes } from './modules/auth/routes';
 import { executionRoutes } from './modules/execution/routes';
+import { problemRoutes } from './modules/problems/routes';
 import { projectRoutes } from './modules/projects/routes';
 import { userRoutes } from './modules/users/routes';
 import { registerCsrfGuard } from './platform/csrf';
@@ -112,6 +113,7 @@ export async function buildApp(
       await userRoutes(api, deps);
       await projectRoutes(api, deps);
       await executionRoutes(api, deps);
+      await problemRoutes(api, deps);
     },
     { prefix: API_PREFIX },
   );
