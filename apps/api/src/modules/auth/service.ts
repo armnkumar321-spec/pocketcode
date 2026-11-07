@@ -1,8 +1,10 @@
+import type { FastifyBaseLogger } from 'fastify';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Deps } from '../../deps';
 import { authTokens, sessions, userPreferences, users } from '../../db/schema';
 import { newId, newToken, sha256 } from '../../platform/crypto';
 import { AppError, errors } from '../../platform/errors';
+import type { Mail } from '../../platform/mailer';
 import { hashPassword, isBreachedPassword, verifyPassword } from './passwords';
 
 const VERIFY_TTL_MS = 60 * 60 * 1000;
@@ -44,6 +46,19 @@ export function createAuthService({ db, redis, mailer, config }: AuthDeps) {
     return row.userId;
   };
 
+  /**
+   * Signup and forgot-password mail is best effort: the account or token already exists, and a
+   * mail outage must not turn into a 500 (which would also differ between new and existing
+   * emails). The user can ask again later. The error is logged without the address.
+   */
+  const sendQuietly = async (mail: Mail, log?: FastifyBaseLogger) => {
+    try {
+      await mailer.send(mail);
+    } catch (err) {
+      log?.error({ err, subject: mail.subject }, 'mail send failed');
+    }
+  };
+
   const checkPassword = async (password: string) => {
     if (config.HIBP_ENABLED && (await isBreachedPassword(password))) {
       throw errors.validation('This password appeared in a data breach. Choose another.', [
@@ -60,7 +75,10 @@ export function createAuthService({ db, redis, mailer, config }: AuthDeps) {
      * Same response whether or not the email exists (no account enumeration). An existing
      * account gets a "you already have an account" mail instead of a second sign-up.
      */
-    async signup(input: { email: string; password: string; displayName?: string | undefined }) {
+    async signup(
+      input: { email: string; password: string; displayName?: string | undefined },
+      log?: FastifyBaseLogger,
+    ) {
       await checkPassword(input.password);
       const passwordHash = await hashPassword(input.password);
       const id = newId();
@@ -70,20 +88,26 @@ export function createAuthService({ db, redis, mailer, config }: AuthDeps) {
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id });
       if (inserted.length === 0) {
-        await mailer.send({
-          to: input.email,
-          subject: 'You already have a PocketCode account',
-          text: `Someone tried to sign up with this email. If it was you, sign in or reset your password:\n${config.PUBLIC_APP_URL}/forgot`,
-        });
+        await sendQuietly(
+          {
+            to: input.email,
+            subject: 'You already have a PocketCode account',
+            text: `Someone tried to sign up with this email. If it was you, sign in or reset your password:\n${config.PUBLIC_APP_URL}/forgot`,
+          },
+          log,
+        );
         return;
       }
       await db.insert(userPreferences).values({ userId: id });
       const token = await issueToken(id, 'verify', VERIFY_TTL_MS);
-      await mailer.send({
-        to: input.email,
-        subject: 'Verify your PocketCode email',
-        text: `Confirm your email to finish setting up PocketCode:\n${link('/verify', token)}\n\nThis link expires in 1 hour.`,
-      });
+      await sendQuietly(
+        {
+          to: input.email,
+          subject: 'Verify your PocketCode email',
+          text: `Confirm your email to finish setting up PocketCode:\n${link('/verify', token)}\n\nThis link expires in 1 hour.`,
+        },
+        log,
+      );
     },
 
     /** Generic failure for unknown email and wrong password alike; per-account throttle. */
@@ -113,7 +137,7 @@ export function createAuthService({ db, redis, mailer, config }: AuthDeps) {
     },
 
     /** Always "accepted", whether or not the email exists. */
-    async forgotPassword(email: string) {
+    async forgotPassword(email: string, log?: FastifyBaseLogger) {
       const [user] = await db
         .select({ id: users.id })
         .from(users)
@@ -121,11 +145,14 @@ export function createAuthService({ db, redis, mailer, config }: AuthDeps) {
         .limit(1);
       if (!user) return;
       const token = await issueToken(user.id, 'reset', RESET_TTL_MS);
-      await mailer.send({
-        to: email,
-        subject: 'Reset your PocketCode password',
-        text: `Set a new password:\n${link('/reset', token)}\n\nThis link expires in 30 minutes. If you didn't ask for this, ignore this email.`,
-      });
+      await sendQuietly(
+        {
+          to: email,
+          subject: 'Reset your PocketCode password',
+          text: `Set a new password:\n${link('/reset', token)}\n\nThis link expires in 30 minutes. If you didn't ask for this, ignore this email.`,
+        },
+        log,
+      );
     },
 
     /** Sets the password and revokes every session (Blueprint §15). */

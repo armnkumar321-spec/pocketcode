@@ -187,3 +187,24 @@ describe('CSRF and request hygiene', () => {
     expect(res.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'Not found' } });
   });
 });
+
+describe('mail outage', () => {
+  it('signup and forgot-password still answer 202 when mail cannot be sent', async () => {
+    const send = mailer.send;
+    mailer.send = async () => {
+      throw new Error('mail provider down');
+    };
+    try {
+      const c = new Client(app);
+      const email = uniqueEmail('maildown');
+      expect((await c.post('/auth/signup', { email, password: PASSWORD })).statusCode).toBe(202);
+      // Existing email: same answer (no enumeration through errors).
+      expect((await c.post('/auth/signup', { email, password: PASSWORD })).statusCode).toBe(202);
+      expect((await c.post('/auth/password/forgot', { email })).statusCode).toBe(202);
+      // The account exists; the user can sign in and ask for mail again later.
+      expect((await c.post('/auth/login', { email, password: PASSWORD })).statusCode).toBe(200);
+    } finally {
+      mailer.send = send;
+    }
+  });
+});

@@ -39,7 +39,7 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
       },
     },
     async (request, reply) => {
-      await auth.signup(request.body);
+      await auth.signup(request.body, request.log);
       return reply.status(202).send({ status: 'accepted' });
     },
   );
@@ -93,7 +93,7 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
       },
     },
     async (request, reply) => {
-      await auth.forgotPassword(request.body.email);
+      await auth.forgotPassword(request.body.email, request.log);
       return reply.status(202).send({ status: 'accepted' });
     },
   );
