@@ -20,6 +20,7 @@ import { problemRoutes } from './modules/problems/routes';
 import { projectRoutes } from './modules/projects/routes';
 import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
+import { registerClientIp } from './platform/clientIp';
 import { registerCsrfGuard } from './platform/csrf';
 import { registerErrorHandling } from './platform/errors';
 import { registerSessions } from './platform/session';
@@ -73,7 +74,10 @@ export async function buildApp(
     global: false,
     redis: deps.redis,
     nameSpace: `${config.QUEUE_PREFIX}:rl:`,
+    // Route-level hooks run after the app-level one below, so clientIp is set by then.
+    keyGenerator: (request) => request.clientIp,
   });
+  registerClientIp(app, config, API_PREFIX);
   registerCsrfGuard(app, config.APP_ORIGINS);
   registerSessions(app, deps.db, config);
 

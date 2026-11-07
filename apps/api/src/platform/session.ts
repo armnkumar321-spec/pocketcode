@@ -35,7 +35,7 @@ export function registerSessions(app: FastifyInstance, db: Db, config: Config): 
   app.decorateRequest('ipHash', '');
 
   app.addHook('onRequest', async (request, reply) => {
-    request.ipHash = hashIp(request.ip, config.IP_HASH_SALT);
+    request.ipHash = hashIp(request.clientIp, config.IP_HASH_SALT);
     const token = request.cookies[SESSION_COOKIE];
     if (!token) return;
     const id = sha256(token);

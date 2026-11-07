@@ -59,6 +59,11 @@ const envSchema = z.object({
   /** Breached-password check via HIBP k-anonymity; off by default in dev/test. */
   HIBP_ENABLED: boolString.default(false),
   QUEUE_PREFIX: z.string().default('pc'),
+  /**
+   * Shared with the Cloudflare Pages Function that proxies /api (ADR 0003). When set, /api only
+   * answers requests carrying it, and the client IP comes from the function. Required in production.
+   */
+  EDGE_PROXY_SECRET: z.string().min(32).optional(),
   /** Run the results worker and sweeper inside the API process (Blueprint §19: API + result worker). */
   RESULTS_WORKER: boolString.default(true),
 });
@@ -76,6 +81,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       !config.COOKIE_SECURE && 'COOKIE_SECURE must be true',
       config.IP_HASH_SALT === DEV_SALT && 'IP_HASH_SALT must be set',
       !config.RESEND_API_KEY && 'RESEND_API_KEY must be set',
+      !config.EDGE_PROXY_SECRET && 'EDGE_PROXY_SECRET must be set (32+ characters)',
       config.TRUST_PROXY === true &&
         'TRUST_PROXY=true lets clients pick their own IP (X-Forwarded-For); list the proxy addresses/CIDRs',
     ].filter(Boolean);
