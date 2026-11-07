@@ -34,6 +34,8 @@ pnpm --filter @pocketcode/api exec tsx src/scripts/runTimings.ts http://127.0.0.
 FULLSTACK=1 pnpm --filter @pocketcode/web exec playwright test fullstack                      # real web→API→sandbox e2e (incl. Stage 4 solve gate)
 python3 -I content/problems/_build/build.py                     # (re)generate problem tests (git-ignored, ~67 MB)
 pnpm --filter @pocketcode/api problems:import                   # load content/problems into the DB (skips unchanged)
+pnpm --filter @pocketcode/api backup:drill                      # dump → fresh postgres:16 → compare every table (docs/runbooks/backup-restore.md)
+docker run --rm -v "$PWD/infra/load:/load:ro" grafana/k6:1.2.0 run /load/runs.js   # load test (infra/load/README.md; API needs TRUST_PROXY=true)
 ```
 
 OpenAPI explorer: http://127.0.0.1:3000/api/v1/docs (dev only).
@@ -53,19 +55,20 @@ Icons: `node apps/web/scripts/gen-icons.mjs` regenerates the PNGs from `public/i
 
 Backend (`apps/api`): all are optional in dev and validated in `src/platform/config.ts`, which also refuses unsafe production values. Copy `apps/api/.env.example` to `.env`, and never commit `.env`.
 
-| Var                           | Default (dev)                                                 | Notes                                     |
-| ----------------------------- | ------------------------------------------------------------- | ----------------------------------------- |
-| `DATABASE_URL`                | `postgres://pocketcode:pocketcode@127.0.0.1:54320/pocketcode` | compose Postgres                          |
-| `REDIS_URL`                   | `redis://127.0.0.1:63790`                                     | compose Redis                             |
-| `APP_ORIGINS`                 | `http://localhost:5173,http://localhost:4173`                 | CSRF Origin allow-list                    |
-| `PUBLIC_APP_URL`              | `http://localhost:5173`                                       | links in emails                           |
-| `COOKIE_SECURE`               | `false` (true in production)                                  |                                           |
-| `SESSION_TTL_DAYS`            | `30`                                                          | sliding                                   |
-| `IP_HASH_SALT`                | dev salt                                                      | **required** in production                |
-| `RESEND_API_KEY`, `MAIL_FROM` | unset → in-memory mailer that prints links                    | required in production                    |
-| `HIBP_ENABLED`                | `false`                                                       | breached-password check                   |
-| `QUEUE_PREFIX`                | `pc`                                                          | BullMQ key prefix                         |
-| `RESULTS_WORKER`              | `true`                                                        | run the results worker in the API process |
+| Var                           | Default (dev)                                                 | Notes                                                                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                | `postgres://pocketcode:pocketcode@127.0.0.1:54320/pocketcode` | compose Postgres                                                                                                                                                                                                              |
+| `REDIS_URL`                   | `redis://127.0.0.1:63790`                                     | compose Redis                                                                                                                                                                                                                 |
+| `APP_ORIGINS`                 | `http://localhost:5173,http://localhost:4173`                 | CSRF Origin allow-list                                                                                                                                                                                                        |
+| `PUBLIC_APP_URL`              | `http://localhost:5173`                                       | links in emails                                                                                                                                                                                                               |
+| `COOKIE_SECURE`               | `false` (true in production)                                  |                                                                                                                                                                                                                               |
+| `SESSION_TTL_DAYS`            | `30`                                                          | sliding                                                                                                                                                                                                                       |
+| `IP_HASH_SALT`                | dev salt                                                      | **required** in production                                                                                                                                                                                                    |
+| `RESEND_API_KEY`, `MAIL_FROM` | unset → in-memory mailer that prints links                    | required in production                                                                                                                                                                                                        |
+| `HIBP_ENABLED`                | `false`                                                       | breached-password check                                                                                                                                                                                                       |
+| `QUEUE_PREFIX`                | `pc`                                                          | BullMQ key prefix                                                                                                                                                                                                             |
+| `RESULTS_WORKER`              | `true`                                                        | run the results worker in the API process                                                                                                                                                                                     |
+| `TRUST_PROXY`                 | `false`                                                       | proxy addresses/CIDRs allowed to set the client IP (X-Forwarded-For). Cloudflare Tunnel on the API host: `127.0.0.1`. `true` only for tests/load tests, refused in production. Hop counts are rejected (Fastify ignores them) |
 
 Exec-adapter (`apps/exec-adapter`, validated in `src/main.ts`):
 
@@ -127,6 +130,10 @@ Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview p
 | `apps/exec-adapter/test/`                                                               | golden, abuse, Judge0 contract (fake server), worker                                                                                                                                      |
 | `infra/docker/compose.yml`, `infra/judge0/`                                             | Local Postgres + Redis; Judge0 VM compose, hardened conf, setup + sign-off steps                                                                                                          |
 | `docs/openapi.json`                                                                     | Generated API description                                                                                                                                                                 |
+| `apps/web/headers.config.ts`                                                            | Page CSP + HSTS + cache headers: emitted as `dist/_headers` (Cloudflare Pages) and applied by `vite preview` (so e2e runs under the real CSP)                                             |
+| `docs/runbooks/`                                                                        | `backup-restore.md` (monthly drill, PITR restore, drill log)                                                                                                                              |
+| `apps/api/src/scripts/restoreDrill.ts`                                                  | Backup restore drill (snapshot-consistent dump, restore in a throwaway container, compare)                                                                                                |
+| `infra/load/`                                                                           | k6 `runs.js` (limits under races + run burst) and README with results                                                                                                                     |
 
 ## Gotchas
 
@@ -151,4 +158,6 @@ Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview p
 - **Playwright:** `ControlOrMeta` follows the host OS while CodeMirror follows the emulated UA, so `docEnd()` presses both. Press Enter as its own step (`typeOnNewLine`). The snackbar's Undo must be targeted with `snackbarUndo()`, since the toolbar has an Undo too. `reuseExistingServer: false`, because a stale preview serves an old build.
 - **Persisted data** lives in IndexedDB `pocketcode` (projects, files, tabs, drafts, prefs, meta). The `localStorage` keys are `pocketcode:journal:*` (between a hide and the next boot) and `pocketcode:theme` (first-paint cache only).
 - **Stage 1 scratch files** keep their ids (`scratch-<lang>`) after migration, because journal entries reference file ids.
+- **CSP:** scripts are `'self'` only, so no inline `<script>` in `index.html` (use a file in `public/`, like `theme-boot.js`). Styles allow `'unsafe-inline'` (CodeMirror and Vaul inject `<style>`). A new external origin (Sentry ingest, fonts) must be added in `headers.config.ts`; `security.spec.ts` fails on any violation.
+- **Service worker vs route mocks:** once the worker controls a page (after a reload or second navigation), it fetches `/api` itself and Playwright's `page.route` mocks do not see it. Tests that reload with mocked API use `test.use({ serviceWorkers: 'block' })` or a fresh page.
 - **Git:** `pocket1/` has its own `.git`; the home folder is a separate repo. Run git commands from inside `pocket1/`.

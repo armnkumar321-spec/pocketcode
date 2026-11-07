@@ -1,6 +1,6 @@
 # PocketCode: STATE
 
-_Last updated: 2026-10-29 (session 3, Stage 5 started)_
+_Last updated: 2026-11-07 (session 4, Stage 5 hardening)_
 
 ## Current stage
 
@@ -11,15 +11,28 @@ Launch gate (Blueprint §16) and Stage 5 list:
 - [ ] Egress test reviewed on the execution VM. Docker sandbox: blocked (abuse suite). Judge0 VM: needs a VM.
 - [x] Abuse suite (fork bomb, infinite output, memory bomb, sleep, network, writes outside the sandbox): Docker sandbox. Judge0 VM: pending.
 - [x] IDOR tests for every owner-scoped endpoint (API tests, incl. sync and /me/export).
-- [ ] Rate limits and quotas under load (k6).
-- [ ] CSP, HSTS and cookie flags verified on the production setup.
-- [ ] Backup restore drill.
+- [x] **Rate limits and quotas under load (k6)** (session 4, local Docker sandbox). Repeat on staging + Judge0 VM.
+- [x] **CSP, HSTS and cookie flags verified** (session 4) with the production config and the production page headers. Re-check on the deployed domain (`curl -I`) once deployed.
+- [x] **Backup restore drill** (session 4) on the dev database. Must be run once against the managed database after deployment (runbook drill log).
 - [x] **Privacy policy, terms, account deletion path live** (session 3). The policy and terms are drafts: the grievance officer and operator name must be filled in and reviewed before launch.
 - [x] **Account export** (Settings → Account → Download my data).
 - [x] **Server tombstone purge after 30 days** (makes the policy's retention true).
 - [ ] Accessibility pass (WCAG 2.2 AA) beyond axe; LCP < 2.5 s on throttled 4G.
 - [ ] Deployment (Mumbai), CI/CD deploy, Sentry/Grafana, runbooks.
 - [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
+
+## Stage 5 work done (session 4, 2026-11-07)
+
+- **CSP / HSTS / cookies** (commit f3272bc):
+  - `apps/web/headers.config.ts` is the one source for the page headers: CSP (`script-src 'self'`, no inline or eval; `style-src` allows `'unsafe-inline'` because CodeMirror and Vaul inject `<style>`), HSTS 2 years (no preload), nosniff, `X-Frame-Options: DENY`, referrer, COOP, permissions, cache rules. Emitted as `dist/_headers` (Cloudflare Pages) and applied by `vite preview`, so the whole e2e suite runs under the production CSP.
+  - `security.spec.ts`: headers present; no CSP violation across editor, run console, problems, settings, legal pages and the service worker. Proved it fails when `style-src` is strict.
+  - API in production: deny-all CSP on JSON, HSTS 2 years. `security.test.ts` checks HttpOnly + Secure + SameSite=Lax cookie, headers, no `/docs`.
+- **Backup restore drill** (commit 06d0cd6): `pnpm --filter @pocketcode/api backup:drill`. Snapshot-consistent dump, restore in a throwaway `postgres:16-alpine`, compares row counts and content hashes of all 17 tables, sequences and migrations. Passed on dev (1,275 rows, 10 s), also with 400 inserts running during the dump. Runbook `docs/runbooks/backup-restore.md`.
+- **Security fix: `TRUST_PROXY`.** With `true`, the client IP was the left-most `X-Forwarded-For` entry, which the client writes, so per-IP rate limits and guest quotas could be bypassed by sending a random header. Now `TRUST_PROXY` takes `false`, `true` (tests only, **refused in production**) or proxy addresses/CIDRs. Hop counts are rejected because Fastify ignores them on purpose (a count cannot tell a proxy from a direct client). Test: spoofed headers through the proxy and straight to the origin both hit the same limit.
+- **Quota fix:** a refused guest run no longer uses up the shared per-IP hourly quota (one blocked device on a campus NAT used to lock out the other guests). Regression test fails on the old code.
+- **k6** (`infra/load/runs.js`, results in `infra/load/README.md`): run lock, guest IP quota and run rate limit are exact under simultaneous requests; 200 runs/min for 2 min: 401/401 correct, p95 turnaround 1.55 s, 0 5xx.
+- **Verified (session 4):** lint, format, typecheck; shared 19, web unit 67, API 57, exec-adapter 63 (alone); web e2e 80 passed + 20 full-stack skipped (no live stack this session); shell 193.6 KB gz.
+- **Test fix:** the problems "drafts across reloads" e2e only passed when a real API was running (after the reload the service worker fetched `/api` past the mocks). It now blocks the service worker.
 
 ## Stage 5 work done (session 3)
 
@@ -169,12 +182,14 @@ Launch gate (Blueprint §16) and Stage 5 list:
 
 ## Known bugs / limitations
 
+- `exec-adapter` abuse test "python fork bomb via os.fork" failed once when `pnpm test` ran every package in parallel (CPU contention); it passes alone (63/63, twice on 2026-11-07). Watch it in CI.
+
 - Under **Android-UA emulation**, Enter followed instantly by synthetic keys can drop a newline (e2e waits for the new line). Needs a check with real Gboard.
 - Maskable icon is the rounded PNG. No welcome carousel or desktop shortcut hints yet.
 - Two tabs on one device editing the same file: last save wins (Stage 4 sync handles cross-device conflicts).
 - Clipboard menu items need a secure context.
 - **Docker sandbox timing** includes container start: about 0.5 s for interpreted languages, about 1 s for C++ and Java. Judge0 numbers will differ.
-- Behind the Vite proxy the API sees every browser as 127.0.0.1 (`TRUST_PROXY=false`). Per-IP limits are per machine in dev. Production needs `TRUST_PROXY=true` behind its proxy.
+- Behind the Vite proxy the API sees every browser as 127.0.0.1 (`TRUST_PROXY=false`). Per-IP limits are per machine in dev. Production must list its proxy in `TRUST_PROXY` (Cloudflare Tunnel on the API host: `127.0.0.1`).
 - Email links come from the in-memory dev mailer (printed in the API terminal) until `RESEND_API_KEY` is set.
 
 ## Open sign-off items (tracked)
@@ -249,8 +264,8 @@ Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include t
 
 ## Next steps
 
-1. Your phone check of Stage 4 (the list above), plus the new Settings → Account → Download my data / Delete account.
-2. Security headers: test CSP, HSTS, `Secure` cookie flag in production mode (API + static web server config).
-3. k6 load test for rate limits and run quotas (`infra/load/`).
-4. Backup restore drill script (`pg_dump` → fresh DB → row counts match) with a runbook.
-5. Deploy setup: Dockerfiles for api/exec-adapter/web, CI deploy job, Sentry hooks behind env, runbooks. The Judge0 VM sign-off needs a VM from you.
+1. Your phone check of Stage 4 (the list above), plus Settings → Account → Download my data / Delete account.
+2. Deploy setup (Blueprint §19): Dockerfiles for api and exec-adapter, a production compose for the API VM with Cloudflare Tunnel (`TRUST_PROXY=127.0.0.1`), Cloudflare Pages for the web with `/api/*` routed to the API on the same domain, migrations as a separate step, CI deploy job (staging on merge, manual promote).
+3. Monitoring: Sentry (web + API) behind env vars, add its ingest host to `connect-src` in `headers.config.ts`; Grafana/uptime on `/ready`; runbooks for incidents and the execution VM.
+4. Accessibility pass beyond axe (WCAG 2.2 AA: focus order, target sizes, reduced motion, screen-reader labels) and Lighthouse CI for LCP < 2.5 s on throttled 4G.
+5. Needs you: an x86 VM for the Judge0 sign-off (egress test, golden/abuse with `EXECUTION_PROVIDER=judge0`, k6 on it), the operator and grievance officer names for the privacy policy, and a domain.
