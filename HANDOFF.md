@@ -35,6 +35,8 @@ FULLSTACK=1 pnpm --filter @pocketcode/web exec playwright test fullstack        
 python3 -I content/problems/_build/build.py                     # (re)generate problem tests (git-ignored, ~67 MB)
 pnpm --filter @pocketcode/api problems:import                   # load content/problems into the DB (skips unchanged)
 pnpm --filter @pocketcode/api backup:drill                      # dump → fresh postgres:16 → compare every table (docs/runbooks/backup-restore.md)
+docker build -f apps/api/Dockerfile -t pocketcode-api:local .            # production API image (also exec-adapter/Dockerfile)
+infra/deploy/smoke.sh <app-url> [api-origin-url]                        # post-deploy checks (CSP, HSTS, API, origin refusal)
 docker run --rm -v "$PWD/infra/load:/load:ro" grafana/k6:1.2.0 run /load/runs.js   # load test (infra/load/README.md; API needs TRUST_PROXY=true)
 ```
 
@@ -68,6 +70,7 @@ Backend (`apps/api`): all are optional in dev and validated in `src/platform/con
 | `HIBP_ENABLED`                | `false`                                                       | breached-password check                                                                                                                                                                                                       |
 | `QUEUE_PREFIX`                | `pc`                                                          | BullMQ key prefix                                                                                                                                                                                                             |
 | `RESULTS_WORKER`              | `true`                                                        | run the results worker in the API process                                                                                                                                                                                     |
+| `EDGE_PROXY_SECRET`           | unset                                                         | **required in production** (32+ chars). Shared with the Pages `/api` Function; without it `/api` answers 403 (ADR 0003)                                                                                                       |
 | `TRUST_PROXY`                 | `false`                                                       | proxy addresses/CIDRs allowed to set the client IP (X-Forwarded-For). Cloudflare Tunnel on the API host: `127.0.0.1`. `true` only for tests/load tests, refused in production. Hop counts are rejected (Fastify ignores them) |
 
 Exec-adapter (`apps/exec-adapter`, validated in `src/main.ts`):
@@ -131,6 +134,11 @@ Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview p
 | `infra/docker/compose.yml`, `infra/judge0/`                                             | Local Postgres + Redis; Judge0 VM compose, hardened conf, setup + sign-off steps                                                                                                          |
 | `docs/openapi.json`                                                                     | Generated API description                                                                                                                                                                 |
 | `apps/web/headers.config.ts`                                                            | Page CSP + HSTS + cache headers: emitted as `dist/_headers` (Cloudflare Pages) and applied by `vite preview` (so e2e runs under the real CSP)                                             |
+| `apps/web/functions/api/[[path]].ts`, `apps/web/edge/proxy.ts`                          | Cloudflare Pages Function: same-origin `/api` proxy to the API tunnel with the edge secret and visitor IP (ADR 0003)                                                                      |
+| `apps/api/src/platform/clientIp.ts`                                                     | `request.clientIp` (edge header when the secret matches, else `request.ip`); refuses `/api` without the secret                                                                            |
+| `apps/api/Dockerfile`, `apps/exec-adapter/Dockerfile`, `.dockerignore`                  | Production images (build from repo root); API entrypoint `serve` / `migrate` / `problems-import`                                                                                          |
+| `infra/deploy/`                                                                         | `api-vm/` and `exec-vm/` compose + env examples, `db-roles.sql`, `deploy.sh`, `smoke.sh`                                                                                                  |
+| `.github/workflows/deploy.yml`, `deploy-env.yml`                                        | Images → staging → production (approval) with smoke checks                                                                                                                                |
 | `docs/runbooks/`                                                                        | `backup-restore.md` (monthly drill, PITR restore, drill log)                                                                                                                              |
 | `apps/api/src/scripts/restoreDrill.ts`                                                  | Backup restore drill (snapshot-consistent dump, restore in a throwaway container, compare)                                                                                                |
 | `infra/load/`                                                                           | k6 `runs.js` (limits under races + run burst) and README with results                                                                                                                     |
@@ -160,4 +168,7 @@ Web: `API_URL` (default `http://127.0.0.1:3000`) is where the Vite dev/preview p
 - **Stage 1 scratch files** keep their ids (`scratch-<lang>`) after migration, because journal entries reference file ids.
 - **CSP:** scripts are `'self'` only, so no inline `<script>` in `index.html` (use a file in `public/`, like `theme-boot.js`). Styles allow `'unsafe-inline'` (CodeMirror and Vaul inject `<style>`). A new external origin (Sentry ingest, fonts) must be added in `headers.config.ts`; `security.spec.ts` fails on any violation.
 - **Service worker vs route mocks:** once the worker controls a page (after a reload or second navigation), it fetches `/api` itself and Playwright's `page.route` mocks do not see it. Tests that reload with mocked API use `test.use({ serviceWorkers: 'block' })` or a fresh page.
+- **Production images run TypeScript through tsx** (`node --import tsx`), because `@pocketcode/shared` exports `.ts` source. Keep `tsx` in `dependencies` of api and exec-adapter.
+- **Migrations must be expand-only**: they run while the previous API version still serves (runbook `deploy.md`).
+- **Production API needs the edge headers.** Hitting a production-config API directly (curl, k6) gets 403 unless you send `x-pocketcode-edge`. Local web preview uses the dev API, which has no secret.
 - **Git:** `pocket1/` has its own `.git`; the home folder is a separate repo. Run git commands from inside `pocket1/`.

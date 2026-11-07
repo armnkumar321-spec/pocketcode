@@ -18,8 +18,19 @@ Launch gate (Blueprint §16) and Stage 5 list:
 - [x] **Account export** (Settings → Account → Download my data).
 - [x] **Server tombstone purge after 30 days** (makes the policy's retention true).
 - [ ] Accessibility pass (WCAG 2.2 AA) beyond axe; LCP < 2.5 s on throttled 4G.
-- [ ] Deployment (Mumbai), CI/CD deploy, Sentry/Grafana, runbooks.
+- [~] **Deployment setup built (session 4), not yet deployed:** Dockerfiles, compose for both VMs, least-privilege DB roles, Pages `/api` Function (ADR 0003), CI deploy (staging on merge, approval to promote), smoke checks, runbooks. Needs accounts/VMs/domain from you. Sentry/Grafana still to do.
 - [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
+
+## Stage 5 deploy setup (session 4, 2026-11-07, second half)
+
+- **ADR 0003:** `/api/*` on the app domain is a Cloudflare Pages Function (`apps/web/functions/api/[[path]].ts`, logic in `apps/web/edge/proxy.ts`) that forwards to the API through a Cloudflare Tunnel. The API VM has no public ports. The function adds `x-pocketcode-edge` (shared `EDGE_PROXY_SECRET`) and `x-pocketcode-client-ip` (CF-Connecting-IP) and drops browser copies. The API refuses `/api` without the secret (403) and keys per-IP limits on the forwarded address (`platform/clientIp.ts`). `EDGE_PROXY_SECRET` is required in production.
+- **Images:** `apps/api/Dockerfile` (entrypoint `serve` / `migrate` / `problems-import`) and `apps/exec-adapter/Dockerfile`; `pnpm deploy --prod`, run with `node --import tsx` (tsx is now a runtime dependency because `@pocketcode/shared` ships TS source), non-root, healthcheck. API 442 MB, exec-adapter 388 MB.
+- **Compose:** `infra/deploy/api-vm/compose.yml` (api read-only + cap_drop ALL, migrate in the `ops` profile with its own `MIGRATE_DATABASE_URL`, Redis with password on the private IP, cloudflared in the `edge` profile); `infra/deploy/exec-vm/compose.yml` (adapter, host network next to Judge0).
+- **DB roles:** `infra/deploy/db-roles.sql`: `pocketcode_migrate` owns the schema, `pocketcode_app` gets rows only.
+- **CI:** `.github/workflows/deploy.yml` (after CI on main: images to GHCR, web artifact → staging → production behind environment approval) and `deploy-env.yml` (`infra/deploy/deploy.sh`, `wrangler pages deploy`, `infra/deploy/smoke.sh`). actionlint clean.
+- **Fix:** signup and forgot-password no longer return 500 when the mail provider fails (the account/token already exists; the error is logged without the address). Found while smoke-testing the image.
+- **Verified locally:** API image: migrate, `/ready`, 403 without the edge secret, healthy healthcheck; compose up with read-only API; least-privilege roles on a fresh database (migrate, then sign-up, login, sync push/pull, run, export, delete as the app role; DDL refused); proxy → production-config API over HTTP (cookie, session, visitor-keyed limits) in `security.test.ts`; `smoke.sh` against the built web + API containers (9/9, and fails when the origin is unprotected); built app lists problems through the API image. Tests: shared 19, web 70, API 61, exec-adapter 63, e2e 80 (+20 full-stack skipped), shell 193.6 KB.
+- **Not verified (needs real infrastructure):** Cloudflare Pages Function runtime and Tunnel, GHCR push, SSH deploy, the workflows themselves, and anything on Judge0. `msgpackr-extract` (optional BullMQ speed-up) does not compile in the image; msgpackr falls back to JS.
 
 ## Stage 5 work done (session 4, 2026-11-07)
 
@@ -264,8 +275,8 @@ Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include t
 
 ## Next steps
 
-1. Your phone check of Stage 4 (the list above), plus Settings → Account → Download my data / Delete account.
-2. Deploy setup (Blueprint §19): Dockerfiles for api and exec-adapter, a production compose for the API VM with Cloudflare Tunnel (`TRUST_PROXY=127.0.0.1`), Cloudflare Pages for the web with `/api/*` routed to the API on the same domain, migrations as a separate step, CI deploy job (staging on merge, manual promote).
-3. Monitoring: Sentry (web + API) behind env vars, add its ingest host to `connect-src` in `headers.config.ts`; Grafana/uptime on `/ready`; runbooks for incidents and the execution VM.
-4. Accessibility pass beyond axe (WCAG 2.2 AA: focus order, target sizes, reduced motion, screen-reader labels) and Lighthouse CI for LCP < 2.5 s on throttled 4G.
-5. Needs you: an x86 VM for the Judge0 sign-off (egress test, golden/abuse with `EXECUTION_PROVIDER=judge0`, k6 on it), the operator and grievance officer names for the privacy policy, and a domain.
+1. Your phone check of Stage 4 (list above), plus Settings → Account → Download my data / Delete account.
+2. **Needs you, to deploy:** a domain; Cloudflare account (Pages project, Tunnel); managed Postgres in Mumbai with PITR; an x86 API VM (2 vCPU / 4 GB) and the Judge0 VM (4 vCPU / 8 GB, cgroup v1); Resend key; GitHub environments and secrets (`docs/runbooks/deploy.md`). Then first staging deploy with `SKIP_EXEC=1`, the restore drill on the managed DB, and the cookie check in devtools.
+3. Monitoring: Sentry (web + API) behind env vars, its ingest host in `connect-src` (`apps/web/headers.config.ts`); uptime check on `/ready` through the tunnel; incident runbook.
+4. Accessibility pass beyond axe (WCAG 2.2 AA) and Lighthouse CI for LCP < 2.5 s on throttled 4G.
+5. Judge0 sign-off on the VM (egress test, golden/abuse with `EXECUTION_PROVIDER=judge0`, k6), and fill the operator and grievance officer in the privacy policy.
