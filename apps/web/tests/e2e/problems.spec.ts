@@ -54,17 +54,22 @@ test('a failed sample shows input, expected and actual output; a hidden failure 
   await expect(sheet.getByTestId('sample-diff')).toContainText('Line 1: expected "5", got "6"');
 });
 
-test('drafts are kept per problem and language across reloads', async ({ page }) => {
-  await mockProblems(page);
-  await page.goto('/problems/sum-of-two?tab=code');
-  await page.getByLabel('Language').selectOption('javascript');
-  await editor(page).click();
-  await page.keyboard.press('ControlOrMeta+End');
-  await page.keyboard.press('Control+End');
-  await page.keyboard.type('// my draft');
-  await expect(page.locator('.cm-content')).toContainText('// my draft');
-  await page.waitForTimeout(700);
-  await page.reload();
-  await expect(page.getByLabel('Language')).toHaveValue('javascript');
-  await expect(editor(page)).toContainText('// my draft');
+test.describe(() => {
+  // After the reload the service worker controls the page and fetches /api itself, past the route
+  // mocks (it then needs a real API on :3000). Drafts live in Dexie, so the worker is not needed here.
+  test.use({ serviceWorkers: 'block' });
+  test('drafts are kept per problem and language across reloads', async ({ page }) => {
+    await mockProblems(page);
+    await page.goto('/problems/sum-of-two?tab=code');
+    await page.getByLabel('Language').selectOption('javascript');
+    await editor(page).click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('// my draft');
+    await expect(page.locator('.cm-content')).toContainText('// my draft');
+    await page.waitForTimeout(700);
+    await page.reload();
+    await expect(page.getByLabel('Language')).toHaveValue('javascript');
+    await expect(editor(page)).toContainText('// my draft');
+  });
 });

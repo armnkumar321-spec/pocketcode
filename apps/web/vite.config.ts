@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
+import { securityHeaders } from './headers.config';
 
 export default defineConfig({
   define: {
@@ -11,6 +12,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    securityHeaders(),
     VitePWA({
       // Never reload silently: a waiting worker must not cost anyone a buffer (Blueprint §14).
       registerType: 'prompt',

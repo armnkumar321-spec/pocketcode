@@ -49,8 +49,25 @@ export async function buildApp(
   app.removeContentTypeParser('text/plain');
 
   registerErrorHandling(app);
-  // The API serves JSON only; the web host sets the page CSP (Stage 5).
-  await app.register(helmet, { contentSecurityPolicy: false });
+  // The page CSP comes from the web host (apps/web/headers.config.ts). The API serves JSON only, so
+  // in production its own responses get a deny-everything policy. Outside production it is off,
+  // because the Swagger UI at /api/v1/docs needs inline scripts.
+  await app.register(helmet, {
+    contentSecurityPolicy:
+      config.NODE_ENV === 'production'
+        ? {
+            useDefaults: false,
+            directives: {
+              defaultSrc: ["'none'"],
+              frameAncestors: ["'none'"],
+              baseUri: ["'none'"],
+              formAction: ["'none'"],
+            },
+          }
+        : false,
+    // Two years, same as the web host. Browsers ignore it over plain http (dev).
+    strictTransportSecurity: { maxAge: 63072000, includeSubDomains: true },
+  });
   await app.register(cookie);
   await app.register(rateLimit, {
     global: false,

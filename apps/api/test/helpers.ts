@@ -13,7 +13,7 @@ export const ORIGIN = 'http://localhost:5173';
  * A full app on the shared test containers. Each test file gets its own Redis key prefix so
  * rate limits, quotas and queues never leak between files.
  */
-export async function setupApp() {
+export async function setupApp(env: Record<string, string> = {}) {
   const mailer = new MemoryMailer();
   const config = loadConfig({
     ...process.env,
@@ -25,6 +25,7 @@ export async function setupApp() {
     APP_ORIGINS: ORIGIN,
     // Lets each test client present its own IP via X-Forwarded-For (per-IP limits stay testable).
     TRUST_PROXY: 'true',
+    ...env,
   });
   const runtime = createRuntime(config, mailer);
   await syncLanguages(runtime.deps.db);
