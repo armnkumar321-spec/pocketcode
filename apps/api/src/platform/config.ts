@@ -4,6 +4,33 @@ const DEV_SALT = 'dev-only-ip-hash-salt-change-me';
 
 const boolString = z.enum(['true', 'false']).transform((v) => v === 'true');
 
+/**
+ * Which proxies may set the client address via X-Forwarded-For (Fastify `trustProxy`). Per-IP rate
+ * limits and guest quotas key on the result, so this is a security setting.
+ * - `false`: no proxy; the socket address is the client (dev).
+ * - A comma list of proxy addresses/CIDRs: the client is the first address, walking back from the
+ *   socket, that is not one of them. With Cloudflare Tunnel on the API host that is `127.0.0.1`;
+ *   behind an internal load balancer, its subnet.
+ * - `true`: every hop is trusted, so the client is the left-most entry, which the client writes
+ *   itself. Only for tests that fake client IPs; refused in production.
+ * Hop counts are not accepted: Fastify ignores them (fail closed), because a count cannot tell a
+ * proxy from a client that connects directly and sends extra hops.
+ */
+const trustProxy = z
+  .string()
+  .transform((v): boolean | string[] => {
+    const s = v.trim();
+    if (s === 'true' || s === 'false') return s === 'true';
+    return s
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+  })
+  .refine(
+    (v) => !Array.isArray(v) || (v.length > 0 && v.every((x) => /[.:]/.test(x))),
+    'TRUST_PROXY must be true, false, or proxy addresses/CIDRs (hop counts are not supported)',
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().default('127.0.0.1'),
@@ -26,7 +53,7 @@ const envSchema = z.object({
   COOKIE_SECURE: boolString.optional(),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   IP_HASH_SALT: z.string().min(16).default(DEV_SALT),
-  TRUST_PROXY: boolString.default(false),
+  TRUST_PROXY: trustProxy.default(false),
   MAIL_FROM: z.string().default('PocketCode <no-reply@pocketcode.local>'),
   RESEND_API_KEY: z.string().optional(),
   /** Breached-password check via HIBP k-anonymity; off by default in dev/test. */
@@ -49,6 +76,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       !config.COOKIE_SECURE && 'COOKIE_SECURE must be true',
       config.IP_HASH_SALT === DEV_SALT && 'IP_HASH_SALT must be set',
       !config.RESEND_API_KEY && 'RESEND_API_KEY must be set',
+      config.TRUST_PROXY === true &&
+        'TRUST_PROXY=true lets clients pick their own IP (X-Forwarded-For); list the proxy addresses/CIDRs',
     ].filter(Boolean);
     if (problems.length) throw new Error(`Unsafe production config: ${problems.join('; ')}`);
   }

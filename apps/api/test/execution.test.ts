@@ -5,9 +5,10 @@ import type { ProviderResult } from '@pocketcode/shared';
 import { executions } from '../src/db/schema';
 import { pollAfter } from '../src/modules/execution/routes';
 import { applyRunResult, sweepRuns } from '../src/modules/execution/resultsWorker';
+import { sha256 } from '../src/platform/crypto';
 import { Client, setupApp, signedInClient } from './helpers';
 
-const { app, deps } = await setupApp();
+const { app, deps, config } = await setupApp();
 
 const runBody = (content = 'int main(){}') => ({
   languageId: 'cpp17',
@@ -164,6 +165,31 @@ describe('guest runs and ownership', () => {
     const over = await device.post('/runs', runBody());
     expect(over.statusCode).toBe(429);
     expect(over.json().error.code).toBe('QUOTA_EXCEEDED');
+  });
+
+  it('a refused guest run does not use up the shared per-IP hourly quota', async () => {
+    // Device A is out of its daily quota; it keeps trying from a shared IP (campus NAT).
+    const a = guest();
+    const guestKey = sha256(`${config.IP_HASH_SALT}:device:${a.headers['x-device-id']}`).slice(
+      0,
+      32,
+    );
+    const dayKey = `q:run:g:${guestKey}:${new Date().toISOString().slice(0, 10)}`;
+    await deps.redis.set(dayKey, 50, 'EX', 120);
+    for (let i = 0; i < 12; i++) {
+      const res = await a.post('/runs', runBody());
+      expect(res.statusCode).toBe(429);
+      expect(res.json().error.message).toMatch(/Daily guest run limit/);
+    }
+    // Device B behind the same IP still gets the full hourly quota.
+    const b = guest();
+    b.headers['x-forwarded-for'] = a.headers['x-forwarded-for']!;
+    for (let i = 0; i < 10; i++) {
+      const res = await b.post('/runs', runBody());
+      expect(res.statusCode, res.body).toBe(202);
+      await complete(res.json().id);
+    }
+    expect((await b.post('/runs', runBody())).statusCode).toBe(429);
   });
 });
 

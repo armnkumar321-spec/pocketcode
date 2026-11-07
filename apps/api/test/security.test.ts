@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/platform/config';
-import { Client, PASSWORD, setupApp, uniqueEmail } from './helpers';
+import { Client, ORIGIN, PASSWORD, setupApp, uniqueEmail } from './helpers';
 
 /**
  * Launch gate (Blueprint §16): HSTS, CSP and secure cookie flags, checked with the production
@@ -11,6 +11,8 @@ const { app } = await setupApp({
   IP_HASH_SALT: 'test-production-salt-0123456789',
   RESEND_API_KEY: 're_test_dummy',
   RESULTS_WORKER: 'false',
+  // Cloudflare Tunnel on the API host: the proxy connects from 127.0.0.1 (app.inject's address).
+  TRUST_PROXY: '127.0.0.1',
 });
 
 describe('production security headers and cookie flags', () => {
@@ -55,7 +57,33 @@ describe('production security headers and cookie flags', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('production refuses an insecure cookie or default secrets', () => {
+  it('a client cannot dodge per-IP limits by writing its own X-Forwarded-For', async () => {
+    // Signup allows 5 per minute per IP.
+    const signup = (xff: string, remoteAddress = '127.0.0.1') =>
+      app
+        .inject({
+          method: 'POST',
+          url: '/api/v1/auth/signup',
+          remoteAddress,
+          headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-forwarded-for': xff },
+          payload: JSON.stringify({ email: uniqueEmail('xff'), password: PASSWORD }),
+        })
+        .then((r) => r.statusCode);
+
+    // Through the proxy: it appends the real client last; what the client wrote before is ignored.
+    const viaProxy: number[] = [];
+    for (let i = 0; i < 6; i++) viaProxy.push(await signup(`198.51.100.${i}, 203.0.113.7`));
+    expect(viaProxy).toEqual([202, 202, 202, 202, 202, 429]);
+    // Another real client behind the same proxy is not affected.
+    expect(await signup('198.51.100.1, 203.0.113.8')).toBe(202);
+
+    // Straight to the origin (not via the proxy): X-Forwarded-For is not believed at all.
+    const direct: number[] = [];
+    for (let i = 0; i < 6; i++) direct.push(await signup(`198.51.100.${i}`, '192.0.2.50'));
+    expect(direct).toEqual([202, 202, 202, 202, 202, 429]);
+  });
+
+  it('production refuses an insecure cookie, default secrets or a spoofable proxy setting', () => {
     const base = {
       NODE_ENV: 'production',
       IP_HASH_SALT: 'test-production-salt-0123456789',
@@ -66,5 +94,13 @@ describe('production security headers and cookie flags', () => {
     expect(() => loadConfig({ ...base, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
     expect(() => loadConfig({ ...base, IP_HASH_SALT: undefined })).toThrow(/IP_HASH_SALT/);
     expect(() => loadConfig({ ...base, RESEND_API_KEY: undefined })).toThrow(/RESEND_API_KEY/);
+    expect(() => loadConfig({ ...base, TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+    expect(() => loadConfig({ ...base, TRUST_PROXY: '1' })).toThrow(/hop counts/);
+    expect(loadConfig({ ...base, TRUST_PROXY: '127.0.0.1' }).TRUST_PROXY).toEqual(['127.0.0.1']);
+    expect(loadConfig({ ...base, TRUST_PROXY: '10.0.0.0/8, 172.16.0.0/12' }).TRUST_PROXY).toEqual([
+      '10.0.0.0/8',
+      '172.16.0.0/12',
+    ]);
+    expect(loadConfig({}).TRUST_PROXY).toBe(false);
   });
 });

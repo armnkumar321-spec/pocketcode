@@ -34,27 +34,29 @@ export async function takeRunQuota(redis: Redis, owner: RunOwner): Promise<void>
     );
     return;
   }
-  await take(
-    redis,
-    `q:run:gip:${owner.ipHash}:${hour()}`,
-    RUN_QUOTAS.guestPerHour,
-    3_700,
-    'Guest run limit reached. Sign in for more runs.',
-  );
-  await take(
-    redis,
-    `q:run:${ownerKey(owner)}:${hour()}`,
-    RUN_QUOTAS.guestPerHour,
-    3_700,
-    'Guest run limit reached. Sign in for more runs.',
-  );
-  await take(
-    redis,
-    `q:run:${ownerKey(owner)}:${day()}`,
-    RUN_QUOTAS.guestPerDay,
-    90_000,
-    'Daily guest run limit reached. Sign in for more runs.',
-  );
+  const guestMessage = 'Guest run limit reached. Sign in for more runs.';
+  const steps: [key: string, limit: number, ttlS: number, message: string][] = [
+    [`q:run:gip:${owner.ipHash}:${hour()}`, RUN_QUOTAS.guestPerHour, 3_700, guestMessage],
+    [`q:run:${ownerKey(owner)}:${hour()}`, RUN_QUOTAS.guestPerHour, 3_700, guestMessage],
+    [
+      `q:run:${ownerKey(owner)}:${day()}`,
+      RUN_QUOTAS.guestPerDay,
+      90_000,
+      'Daily guest run limit reached. Sign in for more runs.',
+    ],
+  ];
+  // All or nothing: a refused run must not use up the shared per-IP quota (one blocked device on a
+  // campus NAT would otherwise lock out every other guest behind it).
+  const taken: string[] = [];
+  try {
+    for (const [key, limit, ttlS, message] of steps) {
+      await take(redis, key, limit, ttlS, message);
+      taken.push(key);
+    }
+  } catch (err) {
+    for (const key of taken) await redis.decr(key);
+    throw err;
+  }
 }
 
 const LOCK_TTL_MS = 60_000;
