@@ -14,6 +14,23 @@
         "--strictPort"
       ],
       "port": 5173
+    },
+    {
+      "name": "web-preview",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "API_URL=http://127.0.0.1:3903",
+        "pnpm",
+        "--filter",
+        "@pocketcode/web",
+        "exec",
+        "vite",
+        "preview",
+        "--port",
+        "4173",
+        "--strictPort"
+      ],
+      "port": 4173
     }
   ]
 }

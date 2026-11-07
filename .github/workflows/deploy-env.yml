@@ -1,0 +1,68 @@
+# One environment's deploy: web to Cloudflare Pages, API + exec-adapter to the VMs, then smoke
+# checks on the real domain. Called by deploy.yml. Secrets and variables come from the GitHub
+# environment of the same name (see docs/runbooks/deploy.md for the list).
+name: Deploy environment
+
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }
+      tag: { type: string, required: true }
+      pages-branch: { type: string, required: true }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.APP_URL }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+
+      # The API goes first: the new web may call new endpoints, never the other way round
+      # (migrations are expand-only, so the old web keeps working against the new API).
+      - name: SSH key
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: API and exec-adapter
+        env:
+          API_SSH: ${{ vars.API_SSH }}
+          EXEC_SSH: ${{ vars.EXEC_SSH }}
+          API_IMAGE: ghcr.io/${{ github.repository_owner }}/pocketcode-api
+          EXEC_IMAGE: ghcr.io/${{ github.repository_owner }}/pocketcode-exec-adapter
+          SKIP_EXEC: ${{ vars.SKIP_EXEC || '0' }}
+        run: |
+          export API_IMAGE="${API_IMAGE,,}" EXEC_IMAGE="${EXEC_IMAGE,,}"
+          infra/deploy/deploy.sh "${{ inputs.tag }}"
+
+      # functions/ (the /api proxy) is picked up from apps/web. API_ORIGIN and EDGE_PROXY_SECRET
+      # are set on the Pages project (Preview = staging, Production = main).
+      - name: Web (Cloudflare Pages)
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: >
+          npx --yes wrangler@4 pages deploy dist
+          --project-name "${{ vars.PAGES_PROJECT }}"
+          --branch "${{ inputs.pages-branch }}"
+          --commit-hash "${{ inputs.tag }}"
+
+      - name: Smoke checks on the real domain
+        run: infra/deploy/smoke.sh "${{ vars.APP_URL }}" "${{ vars.API_ORIGIN_URL }}"

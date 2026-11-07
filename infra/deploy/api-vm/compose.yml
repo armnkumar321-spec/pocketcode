@@ -1,0 +1,75 @@
+# API VM (Blueprint §19): API + results worker, Redis (queue, sessions cache, limits), and
+# Cloudflare Tunnel. Postgres is managed (DATABASE_URL in api.env). No port is public:
+# the tunnel dials out to Cloudflare, and the Pages Function reaches the API through it (ADR 0003).
+#
+#   docker compose run --rm migrate      # before every API version change (Blueprint §19)
+#   docker compose up -d api cloudflared redis
+name: pocketcode
+
+x-api: &api
+  image: ${API_IMAGE:-ghcr.io/change-me/pocketcode-api}:${TAG:?set TAG to the image tag to deploy}
+  env_file: api.env
+  environment:
+    REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *api
+    command: ['serve']
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    stop_grace_period: 30s
+
+  migrate:
+    <<: *api
+    command: ['migrate']
+    # Schema owner (infra/deploy/db-roles.sql); the running API only has the app role.
+    environment:
+      DATABASE_URL: ${MIGRATE_DATABASE_URL:?set MIGRATE_DATABASE_URL (pocketcode_migrate role)}
+    restart: 'no'
+    profiles: [ops]
+
+  redis:
+    image: redis:7.4-alpine
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'yes',
+        '--requirepass',
+        '${REDIS_PASSWORD:?}',
+        '--maxmemory-policy',
+        'noeviction',
+      ]
+    # The execution VM's exec-adapter reads the run queue over the private network only.
+    # Firewall this port to the execution VM's private IP (runbook).
+    ports:
+      - '${PRIVATE_IP:-127.0.0.1}:6379:6379'
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.8.1
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+    restart: unless-stopped
+    depends_on: [api]
+    profiles: [edge]
+
+volumes:
+  redisdata:

@@ -1,0 +1,15 @@
+# Execution VM: the exec-adapter next to Judge0 (infra/judge0, its own compose project).
+# The VM has no outbound internet (infra/judge0/README.md), so images arrive by
+# `docker save | ssh … docker load` from CI, never by pulling here.
+name: pocketcode-exec
+
+services:
+  exec-adapter:
+    image: ${EXEC_IMAGE:-ghcr.io/change-me/pocketcode-exec-adapter}:${TAG:?set TAG}
+    env_file: exec.env
+    # Judge0 listens on 127.0.0.1:2358 on this host.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped

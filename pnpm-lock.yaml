@@ -232,6 +232,9 @@ importers:
       postgres:
         specifier: 3.4.9
         version: 3.4.9
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
       uuid:
         specifier: 14.0.3
         version: 14.0.3
@@ -257,9 +260,6 @@ importers:
       pino-pretty:
         specifier: 13.2.0
         version: 13.2.0
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -275,6 +275,9 @@ importers:
       bullmq:
         specifier: 6.4.2
         version: 6.4.2(ioredis@5.11.1)
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -282,9 +285,6 @@ importers:
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
       typescript:
         specifier: 6.0.3
         version: 6.0.3

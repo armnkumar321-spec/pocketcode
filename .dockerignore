@@ -1,0 +1,16 @@
+# Build context is the repo root (pnpm workspace). Keep it small and secret-free.
+**/node_modules
+**/dist
+**/dev-dist
+**/coverage
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+content/problems/*/tests
+docs/*.pdf
+*.pdf
