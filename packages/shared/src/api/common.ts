@@ -19,6 +19,22 @@ export const ERROR_CODES = [
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
+/**
+ * Stable `details.reason` on errors the client explains differently (server messages are English
+ * and for logs; the app shows its own localized text keyed by code + reason).
+ */
+export const ERROR_REASONS = [
+  'concurrent', // a run or submission is already in progress
+  'guest_hourly',
+  'guest_daily',
+  'daily', // signed-in daily run or submission quota
+  'lockout', // too many failed sign-ins for one account
+  'source', // code over 64 KB
+  'stdin', // input over 1 MB
+  'file', // project file over 256 KB
+] as const;
+export type ErrorReason = (typeof ERROR_REASONS)[number];
+
 /** Blueprint §9: every error has this one shape. */
 export const errorResponseSchema = z
   .object({

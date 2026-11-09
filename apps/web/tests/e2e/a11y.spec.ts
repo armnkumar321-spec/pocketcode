@@ -8,6 +8,9 @@ import { createProject, editor, mockProblems } from './helpers';
  * escape, page titles, text spacing and reduced motion.
  */
 
+// Once a service worker controls the page it fetches /api itself, past the route mocks.
+test.use({ serviceWorkers: 'block' });
+
 const SCREENS = [
   '/',
   '/projects',

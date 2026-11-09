@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { LANGUAGES, isLanguageId, type LanguageId } from '@pocketcode/shared';
+import { LANGUAGES, MAX_SOURCE_BYTES, isLanguageId, type LanguageId } from '@pocketcode/shared';
 import type { ProblemDetail } from '@pocketcode/shared/api';
 import { useT } from '../../app/prefs';
 import { useUiStore } from '../../app/uiStore';
@@ -9,6 +9,7 @@ import { ApiError, api } from '../../data/api';
 import { draftDocId, draftsRepo } from '../../data/draftsRepo';
 import { queryKeys } from '../../data/queryClient';
 import { copyText } from '../../lib/copyText';
+import { errorMessage, isOffline } from '../../lib/errorMessage';
 import { MQ, useMediaQuery } from '../../lib/media';
 import { useOnline } from '../../lib/useOnline';
 import { Button } from '../../ui/Button';
@@ -20,7 +21,7 @@ import { ConsolePanel } from '../console/ConsolePanel';
 import { ConsoleSheet } from '../console/ConsoleSheet';
 import { runCurrent } from '../console/runCurrent';
 import { useRunView } from '../console/useRunView';
-import { useMe } from '../auth/session';
+import { setMe, useMe } from '../auth/session';
 import { EditorActionsMenu } from '../editor/EditorActionsMenu';
 import { EditorHost } from '../editor/EditorHost';
 import { editorSession } from '../editor/editorSession';
@@ -54,11 +55,28 @@ export function ProblemScreen() {
     return (
       <main className="flex-1">
         <EmptyState
-          title={notFound ? t('problem.notFound') : t('problems.offline')}
+          heading
+          title={
+            notFound
+              ? t('problem.notFound')
+              : isOffline(problem.error)
+                ? t('problems.offline')
+                : errorMessage(problem.error, t)
+          }
           action={
-            <Link to="/problems" className="text-accent underline">
-              {t('problem.back')}
-            </Link>
+            <div className="flex flex-col items-center gap-2">
+              {notFound ? null : (
+                <Button variant="secondary" onClick={() => void problem.refetch()}>
+                  {t('problems.retry')}
+                </Button>
+              )}
+              <Link
+                to="/problems"
+                className="inline-flex min-h-11 items-center text-accent underline"
+              >
+                {t('problem.back')}
+              </Link>
+            </div>
           }
         />
       </main>
@@ -276,6 +294,8 @@ function CodeTab({
     }
     const view = editorSession.view;
     if (!view || !activeLang) return;
+    if (new TextEncoder().encode(view.state.doc.toString()).length > MAX_SOURCE_BYTES)
+      return toast({ message: t('err.sourceTooLarge') });
     setSubmitting(true);
     try {
       await editorSession.autosaver.flush();
@@ -285,14 +305,19 @@ function CodeTab({
       });
       setSubmissionId(id);
     } catch (err) {
-      toast({
-        message:
-          err instanceof ApiError
-            ? err.code === 'NETWORK'
-              ? t('editor.needsConnection')
-              : err.message
-            : t('console.runFailed'),
-      });
+      if (err instanceof ApiError && err.code === 'UNAUTHENTICATED') {
+        // The session ended on the server (expired, or signed out elsewhere).
+        setMe(null);
+        return toast({
+          message: errorMessage(err, t, 'submit'),
+          action: {
+            label: t('problem.signIn'),
+            run: () =>
+              navigate(`/login?next=${encodeURIComponent(`/problems/${p.slug}?tab=code`)}`),
+          },
+        });
+      }
+      toast({ message: errorMessage(err, t, 'submit') });
     } finally {
       setSubmitting(false);
     }

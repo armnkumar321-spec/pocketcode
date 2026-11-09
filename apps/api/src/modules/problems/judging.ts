@@ -68,7 +68,10 @@ export async function enqueueSubmission(
     ];
     if (count > SUBMIT_QUOTAS.userPerDay) {
       await redis.decr(dayKey);
-      throw errors.quota('Daily submission limit reached', { limit: SUBMIT_QUOTAS.userPerDay });
+      throw errors.quota('Daily submission limit reached', {
+        reason: 'daily',
+        limit: SUBMIT_QUOTAS.userPerDay,
+      });
     }
     const tests = await db
       .select({

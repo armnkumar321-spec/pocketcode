@@ -8,6 +8,7 @@ import { buttonClass } from '../../ui/styles';
 import { SyncSection } from '../sync/SyncSection';
 import { AccountDataSection } from './AccountDataSection';
 import { setMe, useMe } from './session';
+import { errorMessage } from '../../lib/errorMessage';
 
 /** Settings → Account: who is signed in, or why signing in is worth it. Never required. */
 export function AccountSection() {
@@ -54,7 +55,7 @@ export function AccountSection() {
               await api.logout();
               setMe(null);
             } catch (err) {
-              toast({ message: (err as Error).message });
+              toast({ message: errorMessage(err, t) });
             } finally {
               setBusy(false);
             }

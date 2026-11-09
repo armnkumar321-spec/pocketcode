@@ -3,7 +3,7 @@ import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
 } from 'fastify-type-provider-zod';
-import type { ErrorCode, ErrorResponse } from '@pocketcode/shared/api';
+import type { ErrorCode, ErrorReason, ErrorResponse } from '@pocketcode/shared/api';
 import type { ErrorReporter } from './errorReporter';
 
 export class AppError extends Error {
@@ -24,11 +24,12 @@ export const errors = {
   conflict: (message: string, details?: unknown) => new AppError(409, 'CONFLICT', message, details),
   validation: (message: string, details?: unknown) =>
     new AppError(400, 'VALIDATION_FAILED', message, details),
-  tooLarge: (message: string) => new AppError(413, 'PAYLOAD_TOO_LARGE', message),
+  tooLarge: (message: string, reason?: ErrorReason) =>
+    new AppError(413, 'PAYLOAD_TOO_LARGE', message, reason ? { reason } : undefined),
   quota: (message: string, details?: unknown) =>
     new AppError(429, 'QUOTA_EXCEEDED', message, details),
-  rateLimited: (message = 'Too many requests, slow down') =>
-    new AppError(429, 'RATE_LIMITED', message),
+  rateLimited: (message = 'Too many requests, slow down', reason?: ErrorReason) =>
+    new AppError(429, 'RATE_LIMITED', message, reason ? { reason } : undefined),
 };
 
 /**

@@ -213,7 +213,7 @@ export async function projectRoutes(app: FastifyInstance, { db }: Deps) {
       if (!(await repo.getProject(user.id, request.params.id))) throw errors.notFound();
       checkName(body.name);
       if (byteLength(body.content) > MAX_EDITABLE_FILE_BYTES)
-        throw errors.tooLarge('Files are limited to 256 KB');
+        throw errors.tooLarge('Files are limited to 256 KB', 'file');
       if (body.kind === 'folder' && body.content)
         throw errors.validation('Folders have no content');
       if (body.parentId) {
@@ -280,7 +280,7 @@ export async function projectRoutes(app: FastifyInstance, { db }: Deps) {
       const { baseVersion, content, name } = request.body;
       if (name !== undefined) checkName(name);
       if (content !== undefined && byteLength(content) > MAX_EDITABLE_FILE_BYTES) {
-        throw errors.tooLarge('Files are limited to 256 KB');
+        throw errors.tooLarge('Files are limited to 256 KB', 'file');
       }
       const current = await repo.getFile(user.id, request.params.id);
       if (!current) throw errors.notFound();

@@ -164,7 +164,25 @@ describe('guest runs and ownership', () => {
     }
     const over = await device.post('/runs', runBody());
     expect(over.statusCode).toBe(429);
-    expect(over.json().error.code).toBe('QUOTA_EXCEEDED');
+    // The app explains it from code + reason (its own localized text), not the English message.
+    expect(over.json().error).toMatchObject({
+      code: 'QUOTA_EXCEEDED',
+      details: { reason: 'guest_hourly', limit: 10 },
+    });
+  });
+
+  it('size errors carry a reason the app can explain', async () => {
+    const c = await signedInClient(app);
+    // Under the schema's character limit, over the 64 KB byte limit (2-byte characters).
+    const big = await c.post('/runs', runBody('é'.repeat(33 * 1024)));
+    expect(big.statusCode).toBe(413);
+    expect(big.json().error).toMatchObject({
+      code: 'PAYLOAD_TOO_LARGE',
+      details: { reason: 'source' },
+    });
+    const input = await c.post('/runs', { ...runBody(), stdin: 'é'.repeat(513 * 1024) });
+    expect(input.statusCode).toBe(413);
+    expect(input.json().error.details).toEqual({ reason: 'stdin' });
   });
 
   it('a refused guest run does not use up the shared per-IP hourly quota', async () => {

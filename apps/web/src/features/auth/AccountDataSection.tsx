@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button';
 import { FormSheet } from '../../ui/FormSheet';
 import { inputClass } from '../../ui/styles';
 import { setMe } from './session';
+import { errorMessage } from '../../lib/errorMessage';
 
 /** Your data (Blueprint §16, DPDP): download everything as JSON, or delete the account for good. */
 export function AccountDataSection({ email }: { email: string }) {
@@ -26,7 +27,7 @@ export function AccountDataSection({ email }: { email: string }) {
       const day = data.exportedAt.slice(0, 10);
       downloadText(`pocketcode-export-${day}.json`, JSON.stringify(data, null, 2));
     } catch (err) {
-      toast({ message: (err as Error).message });
+      toast({ message: errorMessage(err, t) });
     } finally {
       setExporting(false);
     }
@@ -46,7 +47,7 @@ export function AccountDataSection({ email }: { email: string }) {
       setError(
         err instanceof ApiError && err.code === 'INVALID_CREDENTIALS'
           ? t('account.wrongPassword')
-          : (err as Error).message,
+          : errorMessage(err, t),
       );
     } finally {
       setDeleting(false);

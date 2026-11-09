@@ -1,4 +1,5 @@
 import { RUN_QUOTAS } from '@pocketcode/shared';
+import type { ErrorReason } from '@pocketcode/shared/api';
 import type { Redis } from '../../platform/redis';
 import { errors } from '../../platform/errors';
 
@@ -11,14 +12,21 @@ const day = () => new Date().toISOString().slice(0, 10);
 const hour = () => new Date().toISOString().slice(0, 13);
 
 /** Increments a counter; throws QUOTA_EXCEEDED (and rolls the increment back) when over `limit`. */
-async function take(redis: Redis, key: string, limit: number, ttlS: number, message: string) {
+async function take(
+  redis: Redis,
+  key: string,
+  limit: number,
+  ttlS: number,
+  message: string,
+  reason: ErrorReason,
+) {
   const [[, count]] = (await redis.multi().incr(key).expire(key, ttlS, 'NX').exec()) as [
     [null, number],
     unknown,
   ];
   if (count > limit) {
     await redis.decr(key);
-    throw errors.quota(message, { limit });
+    throw errors.quota(message, { reason, limit });
   }
 }
 
@@ -31,26 +39,41 @@ export async function takeRunQuota(redis: Redis, owner: RunOwner): Promise<void>
       RUN_QUOTAS.userPerDay,
       90_000,
       'Daily run limit reached',
+      'daily',
     );
     return;
   }
   const guestMessage = 'Guest run limit reached. Sign in for more runs.';
-  const steps: [key: string, limit: number, ttlS: number, message: string][] = [
-    [`q:run:gip:${owner.ipHash}:${hour()}`, RUN_QUOTAS.guestPerHour, 3_700, guestMessage],
-    [`q:run:${ownerKey(owner)}:${hour()}`, RUN_QUOTAS.guestPerHour, 3_700, guestMessage],
+  const steps: [key: string, limit: number, ttlS: number, message: string, reason: ErrorReason][] =
     [
-      `q:run:${ownerKey(owner)}:${day()}`,
-      RUN_QUOTAS.guestPerDay,
-      90_000,
-      'Daily guest run limit reached. Sign in for more runs.',
-    ],
-  ];
+      [
+        `q:run:gip:${owner.ipHash}:${hour()}`,
+        RUN_QUOTAS.guestPerHour,
+        3_700,
+        guestMessage,
+        'guest_hourly',
+      ],
+      [
+        `q:run:${ownerKey(owner)}:${hour()}`,
+        RUN_QUOTAS.guestPerHour,
+        3_700,
+        guestMessage,
+        'guest_hourly',
+      ],
+      [
+        `q:run:${ownerKey(owner)}:${day()}`,
+        RUN_QUOTAS.guestPerDay,
+        90_000,
+        'Daily guest run limit reached. Sign in for more runs.',
+        'guest_daily',
+      ],
+    ];
   // All or nothing: a refused run must not use up the shared per-IP quota (one blocked device on a
   // campus NAT would otherwise lock out every other guest behind it).
   const taken: string[] = [];
   try {
-    for (const [key, limit, ttlS, message] of steps) {
-      await take(redis, key, limit, ttlS, message);
+    for (const [key, limit, ttlS, message, reason] of steps) {
+      await take(redis, key, limit, ttlS, message, reason);
       taken.push(key);
     }
   } catch (err) {

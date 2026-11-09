@@ -115,7 +115,7 @@ export function createAuthService({ db, redis, mailer, config }: AuthDeps) {
       const failKey = `login:fail:${sha256(input.email)}`;
       const fails = Number((await redis.get(failKey)) ?? 0);
       if (fails >= LOGIN_FAILS_PER_ACCOUNT)
-        throw errors.rateLimited('Too many attempts. Try again in 15 minutes.');
+        throw errors.rateLimited('Too many attempts. Try again in 15 minutes.', 'lockout');
       const [user] = await db
         .select({ id: users.id, passwordHash: users.passwordHash })
         .from(users)

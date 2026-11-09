@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
-import { isRouteErrorResponse, Link, Outlet, useMatch, useRouteError } from 'react-router';
+import { isRouteErrorResponse, Outlet, useMatch, useRouteError } from 'react-router';
 import { UpdatePrompt } from '../features/pwa/UpdatePrompt';
+import { isChunkLoadError } from '../lib/errorMessage';
 import { reportError } from '../lib/errorReporting';
+import { flushAll } from '../lib/flushRegistry';
 import { syncIOSFocusZoom } from '../lib/iosViewport';
 import { MQ, useMediaQuery } from '../lib/media';
 import { applyTheme, watchSystemTheme } from '../lib/theme';
 import { SnackbarHost } from '../ui/Snackbar';
-import { EmptyState } from '../ui/EmptyState';
+import { Button } from '../ui/Button';
 import { BottomNav, Rail } from './Nav';
 import { RouteAnnouncer } from './RouteAnnouncer';
 import { usePrefs, useT } from './prefs';
@@ -47,24 +49,50 @@ export function RootLayout() {
   );
 }
 
+/**
+ * Root error screen: a page that does not exist, a screen whose code could not be loaded (after a
+ * deploy, or offline), or a crash. Never shows the raw error; crashes go to error reporting.
+ */
 export function RouteError() {
   const error = useRouteError();
   const t = useT();
-  // Crashes are reported; "not found" route responses are not errors.
+  const notFound = isRouteErrorResponse(error) && error.status === 404;
+  const chunk = isChunkLoadError(error);
   useEffect(() => {
-    if (!isRouteErrorResponse(error)) reportError(error);
-  }, [error]);
+    // Expected cases (a wrong URL, a deploy, offline) are not bugs.
+    if (!isRouteErrorResponse(error) && !chunk) reportError(error);
+  }, [error, chunk]);
+
+  const reload = async () => {
+    await flushAll().catch(() => {});
+    window.location.reload();
+  };
+  const [title, body] = notFound
+    ? [t('err.notFoundTitle'), undefined]
+    : chunk && !navigator.onLine
+      ? [t('err.offlineScreen'), undefined]
+      : chunk
+        ? [t('err.updatedTitle'), t('err.updatedBody')]
+        : [t('err.crashTitle'), t('err.crashBody')];
+
+  // The RouteAnnouncer lives in the layout this screen replaces.
+  useEffect(() => {
+    document.title = `${title} · PocketCode`;
+  }, [title]);
+
   return (
     <div className="app-shell bg-bg text-fg">
-      <EmptyState
-        title="Something went wrong"
-        body={error instanceof Error ? error.message : String(error ?? '')}
-        action={
-          <Link to="/" className="text-accent underline">
-            {t('nav.home')}
-          </Link>
-        }
-      />
+      <main
+        className="mx-auto flex max-w-sm flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+        data-testid="route-error"
+      >
+        <h1 className="text-base font-semibold">{title}</h1>
+        {body ? <p className="text-sm text-muted">{body}</p> : null}
+        {notFound ? null : <Button onClick={() => void reload()}>{t('common.reload')}</Button>}
+        <a href="/" className="inline-flex min-h-11 items-center text-accent underline">
+          {t('nav.home')}
+        </a>
+      </main>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { Button } from '../../ui/Button';
 import { ScreenHeader } from '../../ui/ScreenHeader';
 import { inputClass, standaloneLink } from '../../ui/styles';
 import { safeNext, setMe } from './session';
+import { errorMessage } from '../../lib/errorMessage';
 
 /** Wraps a screen in the query client (this chunk is lazy, so TanStack Query is too). */
 const withQuery = (Screen: () => ReactNode) =>
@@ -114,14 +115,7 @@ const FIELD_ERRORS: Record<string, MessageKey> = {
 const fieldError = (t: ReturnType<typeof useT>, name: string, err: FieldError | undefined) =>
   err ? t(FIELD_ERRORS[name] ?? 'auth.errorRequired') : undefined;
 
-function serverMessage(t: ReturnType<typeof useT>, err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.code === 'NETWORK') return t('editor.needsConnection');
-    if (err.code === 'INVALID_TOKEN') return t('auth.invalidLink');
-    return err.message;
-  }
-  return t('console.runFailed');
-}
+const serverMessage = (t: ReturnType<typeof useT>, err: unknown): string => errorMessage(err, t);
 
 function FormError({ message }: { message: string | null }) {
   return message ? (

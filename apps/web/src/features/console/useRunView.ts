@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { RUN_POLL_MS } from '@pocketcode/shared';
+import { useT } from '../../app/prefs';
 import { useUiStore, type RunDisplay } from '../../app/uiStore';
 import { api } from '../../data/api';
 import { queryKeys } from '../../data/queryClient';
+import { errorMessage } from '../../lib/errorMessage';
 
 export interface RunView {
   phase: 'idle' | 'running' | 'done';
@@ -16,6 +18,7 @@ export interface RunView {
  * own backoff hint (`pollAfterMs`: 500 ms → 1 s → 2 s) until they complete.
  */
 export function useRunView(): RunView {
+  const t = useT();
   const run = useUiStore((s) => s.run);
   const remoteId = run.status === 'remote' ? run.id : null;
   const query = useQuery({
@@ -51,7 +54,7 @@ export function useRunView(): RunView {
       result: {
         outcome: 'internal_error',
         stdout: '',
-        stderr: (query.error as Error).message,
+        stderr: errorMessage(query.error, t, 'run'),
         compileOutput: '',
         exitCode: null,
         timeMs: null,

@@ -21,6 +21,13 @@ Launch gate (Blueprint §16) and Stage 5 list:
 - [~] **Deployment and monitoring built (sessions 4–5), not yet deployed:** Dockerfiles, compose for both VMs, least-privilege DB roles, Pages `/api` Function (ADR 0003), CI deploy (staging on merge, approval to promote), smoke checks, runbooks. Needs accounts/VMs/domain from you. Sentry (off until DSN) and an uptime workflow are in; Grafana dashboards optional.
 - [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
 
+## Stage 5 error and empty states (session 5, 2026-11-09)
+
+- **Errors in the app's own words (en/hi):** `lib/errorMessage.ts` maps code + stable `details.reason` (new `ERROR_REASONS` in shared: concurrent, guest_hourly, guest_daily, daily, lockout, source, stdin, file) to localized text. No screen shows the server's English message any more.
+- **Fixes:** problems list/page said "needs a connection" for any error (now offline vs server error, with Retry); problem error screen had no h1/title; a run that failed to start left an empty console sheet over the editor; RouteError showed raw text and hardcoded English (now: Page not found / PocketCode was updated + Reload / crash, with titles); size limits checked before sending (64 KB code, 1 MB input); submit after the session ended offers Sign in; "Clear filters" when nothing matches; RouteAnnouncer follows late or changed headings (MutationObserver).
+- **Regression caught by full-stack e2e and fixed:** wrong-password sign-in showed a generic error; now "Email or password is incorrect." (mocked test added).
+- **Verified:** errors.spec 36/36 (each main fix checked to fail without it), a11y 24/24, full mocked e2e 146 passed, full-stack 20/20, API 69, web unit 73, shell 157.4 KB. One iPhone SE flake seen once in problems.spec ("Use as input" → Code tab); 12/12 on repeat.
+
 ## Stage 5 accessibility and performance (session 5, 2026-11-09)
 
 - **Audit first, then fixes, then permanent checks** (`tests/e2e/a11y.spec.ts`, 4 profiles):
@@ -310,6 +317,6 @@ Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include t
 
 1. Your phone check of Stage 4, the screen-reader pass (20) and keyboard check (21).
 2. **Needs you, to deploy:** domain; Cloudflare (Pages, Tunnel); managed Postgres in Mumbai with PITR; API VM and Judge0 VM (x86); Resend key; Sentry org; GitHub environments, secrets and variables (`docs/runbooks/deploy.md`, `monitoring.md`). Then first staging deploy with `SKIP_EXEC=1`, restore drill on the managed DB, cookie check, Lighthouse on staging.
-3. Error and empty states review: offline, API down (502 from the edge), quota and rate-limit messages, conflict sheet copy.
+3. Watch the problems.spec iPhone SE flake in CI.
 4. Optional, behind flags (Blueprint): bookmarks, Google sign-in, AI hints.
 5. Judge0 sign-off on the VM (egress test, golden/abuse with `EXECUTION_PROVIDER=judge0`, k6), and fill the operator and grievance officer in the privacy policy.

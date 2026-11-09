@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useT } from '../../app/prefs';
 import { api } from '../../data/api';
 import { queryKeys } from '../../data/queryClient';
+import { errorMessage, isOffline } from '../../lib/errorMessage';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { ScreenHeader } from '../../ui/ScreenHeader';
@@ -135,7 +136,7 @@ export function ProblemsListScreen() {
 
           {list.isError && problems.length === 0 ? (
             <EmptyState
-              title={t('problems.offline')}
+              title={isOffline(list.error) ? t('problems.offline') : errorMessage(list.error, t)}
               action={
                 <Button variant="secondary" onClick={() => void list.refetch()}>
                   {t('problems.retry')}
@@ -143,7 +144,22 @@ export function ProblemsListScreen() {
               }
             />
           ) : list.isSuccess && problems.length === 0 ? (
-            <EmptyState title={t('problems.empty')} />
+            <EmptyState
+              title={t('problems.empty')}
+              action={
+                Object.values(filters).some(Boolean) ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setSearch('');
+                      setParams(new URLSearchParams(), { replace: true });
+                    }}
+                  >
+                    {t('problems.clearFilters')}
+                  </Button>
+                ) : null
+              }
+            />
           ) : (
             <ul
               className="divide-y divide-line rounded-2xl border border-line bg-surface"

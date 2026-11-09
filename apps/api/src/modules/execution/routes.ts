@@ -97,9 +97,9 @@ export async function executionRoutes(app: FastifyInstance, { db, redis, config,
       const file = files[0]!;
       if (file.name !== entry) throw errors.validation('entry must name one of the files');
       if (Buffer.byteLength(file.content) > MAX_SOURCE_BYTES)
-        throw errors.tooLarge('Source is limited to 64 KB');
+        throw errors.tooLarge('Source is limited to 64 KB', 'source');
       if (Buffer.byteLength(stdin) > MAX_STDIN_BYTES)
-        throw errors.tooLarge('Input is limited to 1 MB');
+        throw errors.tooLarge('Input is limited to 1 MB', 'stdin');
       const [language] = await db
         .select()
         .from(languages)

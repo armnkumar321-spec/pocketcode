@@ -247,7 +247,7 @@ export async function problemRoutes(app: FastifyInstance, deps: Deps) {
       const p = await publishedBySlug(request.params.slug);
       if (!p) throw errors.notFound();
       if (Buffer.byteLength(request.body.source) > 64 * 1024)
-        throw errors.tooLarge('Source is limited to 64 KB');
+        throw errors.tooLarge('Source is limited to 64 KB', 'source');
       const id = await enqueueSubmission(
         deps,
         user.id,
