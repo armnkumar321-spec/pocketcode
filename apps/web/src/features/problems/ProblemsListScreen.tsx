@@ -95,7 +95,7 @@ export function ProblemsListScreen() {
                   type="button"
                   aria-pressed={(filters.difficulty ?? '') === d}
                   onClick={() => setFilter('difficulty', d || undefined)}
-                  className={`h-10 min-w-11 rounded-full px-3 text-sm ${
+                  className={`h-11 min-w-11 rounded-full px-3 text-sm ${
                     (filters.difficulty ?? '') === d
                       ? 'bg-surface font-semibold text-fg shadow-sm'
                       : 'text-muted'

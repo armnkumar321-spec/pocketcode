@@ -4,6 +4,7 @@ import { ScreenHeader } from '../../ui/ScreenHeader';
 import { Markdown } from '../problems/Markdown';
 import privacy from './privacy.md?raw';
 import terms from './terms.md?raw';
+import { standaloneLink } from '../../ui/styles';
 
 const DOCS = { privacy, terms } as const;
 
@@ -19,7 +20,10 @@ function LegalScreen({ doc }: { doc: keyof typeof DOCS }) {
           data-testid={`legal-${doc}`}
         >
           <Markdown>{DOCS[doc]}</Markdown>
-          <Link to={doc === 'privacy' ? '/terms' : '/privacy'} className="text-sm text-accent">
+          <Link
+            to={doc === 'privacy' ? '/terms' : '/privacy'}
+            className={`${standaloneLink} text-sm text-accent`}
+          >
             {t(doc === 'privacy' ? 'legal.terms' : 'legal.privacy')}
           </Link>
         </article>

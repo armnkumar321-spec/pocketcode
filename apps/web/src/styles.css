@@ -158,3 +158,13 @@ html[data-keyboard='open'] .bottom-nav {
     animation-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Keyboard focus on the editor (WCAG 2.4.7). The caret alone is easy to lose in a full-screen
+ * editor, but an outline while typing on a phone is noise, so it shows only when focus arrived by
+ * Tab (lib/focusSource.ts sets the attribute).
+ */
+html[data-focus-source='keyboard'] .cm-editor.cm-focused {
+  outline: 2px solid var(--pc-accent) !important;
+  outline-offset: -2px;
+}

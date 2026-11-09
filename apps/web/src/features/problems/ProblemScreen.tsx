@@ -94,7 +94,7 @@ export function ProblemScreen() {
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`h-10 flex-1 rounded-lg text-sm font-medium ${tab === id ? 'bg-surface-2 text-fg' : 'text-muted'}`}
+              className={`h-11 flex-1 rounded-lg text-sm font-medium ${tab === id ? 'bg-surface-2 text-fg' : 'text-muted'}`}
             >
               {t(`problem.${id}`)}
             </button>
@@ -163,7 +163,7 @@ function StatementTab({
               <h2 className="text-sm font-semibold">{t('problem.sample', { n: i + 1 })}</h2>
               <button
                 type="button"
-                className={buttonClass('ghost', 'h-9 px-2')}
+                className={buttonClass('ghost', 'px-2')}
                 onClick={() => {
                   useUiStore.getState().setStdin(s.input);
                   toast({ message: t('problem.inputSet', { n: i + 1 }), durationMs: 2500 });
@@ -182,7 +182,7 @@ function StatementTab({
                   <span className="text-xs text-muted">{t(label as 'problem.input')}</span>
                   <button
                     type="button"
-                    className="h-9 rounded-lg px-2 text-xs text-accent"
+                    className="h-11 min-w-11 rounded-lg px-2 text-xs text-accent"
                     aria-label={`${t('problem.copy')} ${t(label as 'problem.input')} ${i + 1}`}
                     onClick={async () =>
                       toast({

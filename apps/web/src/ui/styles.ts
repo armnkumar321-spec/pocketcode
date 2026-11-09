@@ -15,3 +15,6 @@ export function buttonClass(variant: Variant = 'primary', extra = ''): string {
 
 export const inputClass =
   'h-11 w-full rounded-lg border border-line bg-surface-2 px-3 text-base text-fg outline-offset-2 focus:outline-2 focus:outline-accent';
+
+/** A link that stands on its own (not inside a sentence): a 44 px touch target (Blueprint §11). */
+export const standaloneLink = 'inline-flex min-h-11 items-center';

@@ -23,6 +23,7 @@ export function useEditorSetup(): { wordWrap: boolean } {
       fontSize: prefs.editor.fontSize,
       lineHeight: prefs.editor.lineHeight,
       label: (name) => t('editor.codeEditor', { name }),
+      keysHint: t('editor.keysHint'),
     });
     setSearchLabels({
       find: t('search.find'),

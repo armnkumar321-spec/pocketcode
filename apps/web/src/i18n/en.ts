@@ -74,6 +74,7 @@ export const en = {
   'editor.closeTab': 'Close {name}',
   'editor.plainText': 'Text',
   'editor.codeEditor': '{name} code editor',
+  'editor.keysHint': 'Tab indents. To leave the editor, press Escape, then Tab.',
   'editor.find': 'Find & replace',
   'editor.selectAll': 'Select all',
   'editor.selectLine': 'Select line',

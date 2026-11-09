@@ -18,6 +18,7 @@ import { useInstallPrompt } from '../pwa/installPrompt';
 import { AccountSection } from '../auth/AccountSection';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../../data/queryClient';
+import { standaloneLink } from '../../ui/styles';
 
 /** Lazy route: the Account section needs the query client, which stays out of the shell. */
 export function SettingsRoute() {
@@ -216,10 +217,10 @@ export function SettingsScreen() {
               {t('settings.version', { version: __APP_VERSION__ })}
             </p>
             <div className="flex gap-4 text-sm">
-              <Link to="/privacy" className="text-accent">
+              <Link to="/privacy" className={`${standaloneLink} text-accent`}>
                 {t('legal.privacy')}
               </Link>
-              <Link to="/terms" className="text-accent">
+              <Link to="/terms" className={`${standaloneLink} text-accent`}>
                 {t('legal.terms')}
               </Link>
             </div>

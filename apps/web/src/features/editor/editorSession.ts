@@ -44,6 +44,7 @@ export function createEditorSession(
     fontSize: 16,
     lineHeight: 1.55,
     label: (name) => name,
+    keysHint: '',
   };
   const cache = new Map<
     string,

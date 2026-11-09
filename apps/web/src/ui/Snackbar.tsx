@@ -44,7 +44,7 @@ export function SnackbarHost() {
           ) : (
             <button
               type="button"
-              className="h-11 rounded-lg px-3 text-bg"
+              className="h-11 min-w-11 rounded-lg px-3 text-bg"
               aria-label={t('common.dismiss')}
               onClick={() => dismiss(toast.id)}
             >

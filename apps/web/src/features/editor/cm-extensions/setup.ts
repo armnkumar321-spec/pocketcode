@@ -1,5 +1,11 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  temporarilySetTabFocusMode,
+} from '@codemirror/commands';
 import {
   bracketMatching,
   codeFolding,
@@ -23,6 +29,7 @@ import {
   highlightSpecialChars,
   keymap,
   lineNumbers,
+  ViewPlugin,
 } from '@codemirror/view';
 import { createSearchPanel, type SearchLabels } from './searchPanel';
 import { editorTheme, syntaxTheme } from './theme';
@@ -34,6 +41,8 @@ export interface EditorConfig {
   fontSize: number;
   lineHeight: number;
   ariaLabel: string;
+  /** Read by screen readers with the editor: how Tab works and how to leave. */
+  keysHint: string;
 }
 
 const compartments = {
@@ -55,8 +64,19 @@ const fontExt = (fontSize: number, lineHeight: number): Extension =>
     '&': { fontSize: `${fontSize}px` },
     '.cm-scroller': { lineHeight: String(lineHeight) },
   });
-const labelExt = (label: string): Extension =>
-  EditorView.contentAttributes.of({ 'aria-label': label });
+const HINT_ID = 'pc-editor-keys-hint';
+/** The editor's name plus a description of its keys (WCAG 2.1.2: Tab indents, so say how to leave). */
+const labelExt = (label: string, hint: string): Extension => [
+  EditorView.contentAttributes.of({ 'aria-label': label, 'aria-describedby': HINT_ID }),
+  ViewPlugin.define((view) => {
+    const el = document.createElement('span');
+    el.id = HINT_ID;
+    el.className = 'sr-only';
+    el.textContent = hint;
+    view.dom.appendChild(el);
+    return { destroy: () => el.remove() };
+  }),
+];
 
 /** Effects that bring an existing state in line with `config` (prefs changed, or a cached tab). */
 export function configEffects(config: EditorConfig): StateEffect<unknown>[] {
@@ -64,7 +84,7 @@ export function configEffects(config: EditorConfig): StateEffect<unknown>[] {
     compartments.wrap.reconfigure(wrapExt(config.wordWrap)),
     compartments.indent.reconfigure(indentExt(config.tabSize)),
     compartments.font.reconfigure(fontExt(config.fontSize, config.lineHeight)),
-    compartments.label.reconfigure(labelExt(config.ariaLabel)),
+    compartments.label.reconfigure(labelExt(config.ariaLabel, config.keysHint)),
   ];
 }
 
@@ -101,6 +121,9 @@ export function baseExtensions(config: EditorConfig, onDocChange: () => void): E
       ...searchKeymap,
       ...historyKeymap,
       ...foldKeymap,
+      // Tab indents, so Escape (once nothing else uses it) lets the next Tab leave the editor.
+      // Without this a keyboard user cannot get out (WCAG 2.1.2). Ctrl-M / Alt-Shift-M toggles it.
+      { key: 'Escape', run: temporarilySetTabFocusMode },
       indentWithTab,
     ]),
     EditorView.contentAttributes.of({
@@ -120,7 +143,7 @@ export function baseExtensions(config: EditorConfig, onDocChange: () => void): E
     compartments.wrap.of(wrapExt(config.wordWrap)),
     compartments.indent.of(indentExt(config.tabSize)),
     compartments.font.of(fontExt(config.fontSize, config.lineHeight)),
-    compartments.label.of(labelExt(config.ariaLabel)),
+    compartments.label.of(labelExt(config.ariaLabel, config.keysHint)),
   ];
 }
 

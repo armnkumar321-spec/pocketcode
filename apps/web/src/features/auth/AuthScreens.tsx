@@ -11,7 +11,7 @@ import { queryClient } from '../../data/queryClient';
 import type { MessageKey } from '../../i18n';
 import { Button } from '../../ui/Button';
 import { ScreenHeader } from '../../ui/ScreenHeader';
-import { inputClass } from '../../ui/styles';
+import { inputClass, standaloneLink } from '../../ui/styles';
 import { safeNext, setMe } from './session';
 
 /** Wraps a screen in the query client (this chunk is lazy, so TanStack Query is too). */
@@ -190,16 +190,16 @@ export const LoginRoute = withQuery(function LoginScreen() {
           {t('auth.submitLogin')}
         </Button>
       </form>
-      <Link to="/forgot" className="text-sm text-accent">
+      <Link to="/forgot" className={`${standaloneLink} text-sm text-accent`}>
         {t('auth.forgotLink')}
       </Link>
       <Link
         to={`/signup${params.get('next') ? `?next=${encodeURIComponent(params.get('next')!)}` : ''}`}
-        className="text-sm text-accent"
+        className={`${standaloneLink} text-sm text-accent`}
       >
         {t('auth.noAccount')}
       </Link>
-      <Link to="/" className="text-sm text-muted">
+      <Link to="/" className={`${standaloneLink} text-sm text-muted`}>
         {t('auth.continueLocal')}
       </Link>
     </AuthLayout>
@@ -300,7 +300,7 @@ export const SignupRoute = withQuery(function SignupScreen() {
           {t('auth.submitSignup')}
         </Button>
       </form>
-      <Link to="/login" className="text-sm text-accent">
+      <Link to="/login" className={`${standaloneLink} text-sm text-accent`}>
         {t('auth.haveAccount')}
       </Link>
     </AuthLayout>
@@ -340,7 +340,7 @@ export const VerifyRoute = withQuery(function VerifyScreen() {
               ? t('auth.invalidLink')
               : t('auth.checkEmail', { email: sentTo ?? '' })}
       </p>
-      <Link to={safeNext(params.get('next'))} className="text-sm text-accent">
+      <Link to={safeNext(params.get('next'))} className={`${standaloneLink} text-sm text-accent`}>
         {t('home.continueButton')}
       </Link>
     </AuthLayout>
@@ -393,7 +393,7 @@ export const ForgotRoute = withQuery(function ForgotScreen() {
           </Button>
         </form>
       )}
-      <Link to="/login" className="text-sm text-accent">
+      <Link to="/login" className={`${standaloneLink} text-sm text-accent`}>
         {t('auth.loginTitle')}
       </Link>
     </AuthLayout>
@@ -450,7 +450,7 @@ export const ResetRoute = withQuery(function ResetScreen() {
           </Button>
         </form>
       )}
-      <Link to="/login" className="text-sm text-accent">
+      <Link to="/login" className={`${standaloneLink} text-sm text-accent`}>
         {t('auth.loginTitle')}
       </Link>
     </AuthLayout>

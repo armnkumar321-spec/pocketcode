@@ -19,7 +19,7 @@ export function FileTabs({
   if (files.length === 0) return null;
   return (
     <nav aria-label={t('editor.tabs')} className="shrink-0 border-b border-line bg-surface">
-      <ul className="no-scrollbar flex gap-1 overflow-x-auto px-1 py-1">
+      <ul className="no-scrollbar flex gap-1 overflow-x-auto px-1">
         {files.map((f) => {
           const active = f.id === activeId;
           return (
@@ -31,7 +31,7 @@ export function FileTabs({
                 to={`/projects/${projectId}/files/${f.id}`}
                 replace
                 aria-current={active ? 'page' : undefined}
-                className={`flex h-9 max-w-44 items-center truncate pl-3 font-mono text-[13px] ${active ? 'text-fg' : 'text-muted'}`}
+                className={`flex h-11 max-w-44 items-center truncate pl-3 font-mono text-[13px] ${active ? 'text-fg' : 'text-muted'}`}
                 data-testid="file-tab"
               >
                 <span className="truncate">{f.name}</span>
@@ -40,7 +40,7 @@ export function FileTabs({
                 type="button"
                 aria-label={t('editor.closeTab', { name: f.name })}
                 onClick={() => onClose(f.id)}
-                className="inline-flex size-9 items-center justify-center rounded-full text-muted hover:text-fg"
+                className="inline-flex size-11 items-center justify-center rounded-full text-muted hover:text-fg"
               >
                 <CloseIcon width={14} height={14} />
               </button>

@@ -75,6 +75,7 @@ export const hi: Record<MessageKey, string> = {
   'editor.closeTab': '{name} बंद करें',
   'editor.plainText': 'टेक्स्ट',
   'editor.codeEditor': '{name} कोड एडिटर',
+  'editor.keysHint': 'Tab से इंडेंट होता है। एडिटर से बाहर जाने के लिए Escape, फिर Tab दबाएँ।',
   'editor.find': 'खोजें और बदलें',
   'editor.selectAll': 'सब चुनें',
   'editor.selectLine': 'लाइन चुनें',

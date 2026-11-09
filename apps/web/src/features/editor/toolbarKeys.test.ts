@@ -12,7 +12,14 @@ function fakeView(doc: string, cursor = doc.length) {
     selection: EditorSelection.cursor(cursor),
     extensions: [
       baseExtensions(
-        { wordWrap: true, tabSize: 4, fontSize: 16, lineHeight: 1.5, ariaLabel: 'test' },
+        {
+          wordWrap: true,
+          tabSize: 4,
+          fontSize: 16,
+          lineHeight: 1.5,
+          ariaLabel: 'test',
+          keysHint: '',
+        },
         () => {},
       ),
       cpp(),

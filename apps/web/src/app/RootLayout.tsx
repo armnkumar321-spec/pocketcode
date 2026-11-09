@@ -8,6 +8,7 @@ import { applyTheme, watchSystemTheme } from '../lib/theme';
 import { SnackbarHost } from '../ui/Snackbar';
 import { EmptyState } from '../ui/EmptyState';
 import { BottomNav, Rail } from './Nav';
+import { RouteAnnouncer } from './RouteAnnouncer';
 import { usePrefs, useT } from './prefs';
 
 /** Shell per breakpoint: bottom nav (phone), rail (≥600 px); screens render in the outlet. */
@@ -39,6 +40,7 @@ export function RootLayout() {
         </div>
       </div>
       {!rail && !inEditor ? <BottomNav /> : null}
+      <RouteAnnouncer />
       <SnackbarHost />
       <UpdatePrompt />
     </div>

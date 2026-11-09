@@ -7,10 +7,12 @@ import { router } from './app/router';
 import { captureInstallPrompt } from './features/pwa/installPrompt';
 import { translate } from './i18n';
 import { startErrorReporting } from './lib/errorReporting';
+import { trackFocusSource } from './lib/focusSource';
 import { trackVisualViewport } from './lib/visualViewport';
 import './styles.css';
 
 startErrorReporting();
+trackFocusSource();
 trackVisualViewport();
 captureInstallPrompt();
 
