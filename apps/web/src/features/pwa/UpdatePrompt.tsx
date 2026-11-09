@@ -25,10 +25,21 @@ export function UpdatePrompt() {
     },
   });
 
+  // "Works offline" waits for the user's next tap or key. A toast that appears by itself seconds
+  // after the first visit becomes the page's largest paint (LCP) and is easy to miss anyway.
   useEffect(() => {
     if (!offlineReady) return;
-    toast({ message: t('pwa.offlineReady') });
-    setOfflineReady(false);
+    const show = () => {
+      toast({ message: t('pwa.offlineReady') });
+      setOfflineReady(false);
+    };
+    const opts = { once: true, capture: true } as const;
+    window.addEventListener('pointerdown', show, opts);
+    window.addEventListener('keydown', show, opts);
+    return () => {
+      window.removeEventListener('pointerdown', show, opts);
+      window.removeEventListener('keydown', show, opts);
+    };
   }, [offlineReady, setOfflineReady, toast, t]);
 
   if (!needRefresh) return null;

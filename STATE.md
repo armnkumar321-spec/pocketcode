@@ -1,6 +1,6 @@
 # PocketCode: STATE
 
-_Last updated: 2026-11-09 (session 5, monitoring)_
+_Last updated: 2026-11-09 (session 5, monitoring + accessibility/performance)_
 
 ## Current stage
 
@@ -17,9 +17,27 @@ Launch gate (Blueprint §16) and Stage 5 list:
 - [x] **Privacy policy, terms, account deletion path live** (session 3). The policy and terms are drafts: the grievance officer and operator name must be filled in and reviewed before launch.
 - [x] **Account export** (Settings → Account → Download my data).
 - [x] **Server tombstone purge after 30 days** (makes the policy's retention true).
-- [ ] Accessibility pass (WCAG 2.2 AA) beyond axe; LCP < 2.5 s on throttled 4G.
+- [x] **Accessibility pass beyond axe and LCP budget** (session 5). Screen-reader pass on real phones still open (Needs real-device check 20).
 - [~] **Deployment and monitoring built (sessions 4–5), not yet deployed:** Dockerfiles, compose for both VMs, least-privilege DB roles, Pages `/api` Function (ADR 0003), CI deploy (staging on merge, approval to promote), smoke checks, runbooks. Needs accounts/VMs/domain from you. Sentry (off until DSN) and an uptime workflow are in; Grafana dashboards optional.
 - [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
+
+## Stage 5 accessibility and performance (session 5, 2026-11-09)
+
+- **Audit first, then fixes, then permanent checks** (`tests/e2e/a11y.spec.ts`, 4 profiles):
+  - **Touch targets ≥ 44 px** on every screen and the editor (was: snackbar ×, difficulty chips, problem tabs, Copy buttons, file tabs and their close buttons, and standalone links at 20 px). Standalone links use `standaloneLink` (`ui/styles.ts`); links inside sentences are exempt.
+  - **Keyboard trap fixed (WCAG 2.1.2):** with `indentWithTab`, Tab never left the editor; Escape only simplified the selection. Escape now arms CodeMirror's tab-focus mode, so Escape then Tab leaves. The editor's description says so (`aria-describedby`, en/hi).
+  - **Editor focus indicator** when focus arrives by keyboard (`lib/focusSource.ts`, outline in `styles.css`); no outline while typing after a tap.
+  - **Page titles (2.4.2)** were "PocketCode" everywhere; `app/RouteAnnouncer.tsx` titles each page from its h1 and, after a navigation, either moves focus to the h1 (if focus was lost) or announces the title in a polite live region.
+  - Every Tab stop shows a focus indicator and is not covered (Chromium); axe in the dark theme; no overflow at 320 px with WCAG 1.4.12 text spacing; reduced motion turns transitions off.
+  - The editor and title fixes were checked to fail without the fix.
+- **LCP** (`tests/e2e/perf.spec.ts`, Pixel 7, DevTools throttling with Lighthouse's mobile constants: 562.5 ms RTT, 1.47 Mbps, CPU 4×), three runs:
+  - `/` first visit **2.33–2.42 s** (was 2.61–2.70), repeat **~140 ms**. Asserted < 2.5 s.
+  - `/problems` repeat **~190 ms** (asserted). First visit straight to it **~3.0 s** (was 5.3 s): HTML → shell → route chunk → API is four 562 ms round trips, so it is reported, not asserted. Check with Lighthouse on staging (Cloudflare's edge RTT is far lower).
+  - What changed: the problems list no longer loads the problem page's Markdown and editor (~150 KB); Vaul/Radix left the shell (Home's New project sheet loads on first tap and is prefetched 3 s after load; `/projects` is a lazy route); Sentry loads 5 s after `load`; the "works offline" toast waits for the first tap or key (it had become the LCP element).
+  - **Shell 193.6 → 155.1 KB gz.**
+- **Bug found and fixed:** the lazily mounted New project sheet opened with an empty name (the default came from Vaul's `onOpenChange`, which does not fire on mount). New e2e test; fails without the fix.
+- **Verified:** lint, format, typecheck; shared 22, web 70; e2e 114 passed (30 skipped by design); **full-stack e2e 20/20** with the real API and sandbox; perf spec 3 runs stable.
+- **Housekeeping:** the API and exec-adapter started for the 2026-11-07 load test were still running on 127.0.0.1 (my `pkill` pattern missed the node child). Stopped; HANDOFF has the right command.
 
 ## Stage 5 monitoring (session 5, 2026-11-09)
 
@@ -230,6 +248,11 @@ New in Stage 3:
 15. **Real Run from a phone** over LAN: run C++, then tap an error location. The sheet closes, the cursor lands on the line, and the keyboard opens.
 16. **Run while offline:** "Needs connection", nothing queued.
 
+New in Stage 5:
+
+20. **Screen reader pass:** TalkBack (Android) and VoiceOver (iOS): navigate Home → Problems → a problem → Code → Submit; page changes are announced, the verdict is read, the editor announces its name and the Escape-then-Tab hint, sheets trap and return focus.
+21. **Hardware keyboard on a tablet:** Tab through a screen, focus is visible; in the editor, Escape then Tab leaves it.
+
 New in Stage 4:
 
 17. **Problem page on a phone:** the statement reads well (math such as `10¹⁸`, `a₁ … aₙ`), and Copy / "Use as input" on a sample works.
@@ -285,8 +308,8 @@ Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include t
 
 ## Next steps
 
-1. Your phone check of Stage 4 (list above), plus Settings → Account → Download my data / Delete account.
-2. **Needs you, to deploy:** domain; Cloudflare (Pages, Tunnel); managed Postgres in Mumbai with PITR; API VM and Judge0 VM (x86); Resend key; Sentry org (two projects); GitHub environments, secrets and variables (`docs/runbooks/deploy.md`, `monitoring.md`). Then first staging deploy with `SKIP_EXEC=1`, restore drill on the managed DB, cookie check in devtools.
-3. Accessibility pass beyond axe (WCAG 2.2 AA: focus order, 24 px targets, reduced motion, screen-reader names and live regions) and Lighthouse CI for LCP < 2.5 s on throttled 4G.
-4. Error and empty states review (Stage 5 list): offline, API down (502 from the edge), quota and rate-limit messages.
+1. Your phone check of Stage 4, the screen-reader pass (20) and keyboard check (21).
+2. **Needs you, to deploy:** domain; Cloudflare (Pages, Tunnel); managed Postgres in Mumbai with PITR; API VM and Judge0 VM (x86); Resend key; Sentry org; GitHub environments, secrets and variables (`docs/runbooks/deploy.md`, `monitoring.md`). Then first staging deploy with `SKIP_EXEC=1`, restore drill on the managed DB, cookie check, Lighthouse on staging.
+3. Error and empty states review: offline, API down (502 from the edge), quota and rate-limit messages, conflict sheet copy.
+4. Optional, behind flags (Blueprint): bookmarks, Google sign-in, AI hints.
 5. Judge0 sign-off on the VM (egress test, golden/abuse with `EXECUTION_PROVIDER=judge0`, k6), and fill the operator and grievance officer in the privacy policy.

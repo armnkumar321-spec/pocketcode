@@ -8,6 +8,7 @@
 
 const DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 const MAX_EARLY = 20;
+const LOAD_DELAY_MS = 5000;
 
 type Report = (error: unknown) => void;
 
@@ -45,6 +46,13 @@ export function startErrorReporting(): void {
       .catch(() => {
         // Offline or blocked: reporting is best effort and never affects the app.
       });
-  if ('requestIdleCallback' in window) window.requestIdleCallback(load, { timeout: 5000 });
-  else setTimeout(load, 3000);
+  // Well after the page has loaded, so the 30 KB SDK never competes with the shell or the first
+  // route for a slow connection (Blueprint §2 LCP budget). Errors before then are kept.
+  const later = () =>
+    window.setTimeout(() => {
+      if ('requestIdleCallback' in window) window.requestIdleCallback(load, { timeout: 5000 });
+      else load();
+    }, LOAD_DELAY_MS);
+  if (document.readyState === 'complete') later();
+  else window.addEventListener('load', later, { once: true });
 }

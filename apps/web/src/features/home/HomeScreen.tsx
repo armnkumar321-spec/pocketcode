@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { usePrefs, useT } from '../../app/prefs';
 import { filesRepo } from '../../data/filesRepo';
@@ -13,12 +13,24 @@ import { buttonClass } from '../../ui/styles';
 import { EmptyState } from '../../ui/EmptyState';
 import { FileIcon, PlusIcon } from '../../ui/icons';
 import { ScreenHeader } from '../../ui/ScreenHeader';
-import { NewProjectSheet } from '../projects/NewProjectSheet';
+
+/**
+ * The sheet (and Vaul with it) stays out of the shell (Blueprint §2 LCP budget): it loads on the
+ * first tap, and is prefetched once the page has settled so that tap is instant.
+ */
+const loadSheet = () => import('../projects/NewProjectSheet');
+const NewProjectSheet = lazy(() => loadSheet().then((m) => ({ default: m.NewProjectSheet })));
+const PREFETCH_AFTER_LOAD_MS = 3000;
 
 export function HomeScreen() {
   const t = useT();
   const { locale } = usePrefs();
   const [creating, setCreating] = useState(false);
+  const [sheetWanted, setSheetWanted] = useState(false);
+  const openSheet = (open: boolean) => {
+    if (open) setSheetWanted(true);
+    setCreating(open);
+  };
   const [storage, setStorage] = useState<StorageStatus | null>(null);
 
   const last = useLiveQuery(async () => {
@@ -33,6 +45,16 @@ export function HomeScreen() {
 
   useEffect(() => {
     void storageStatus().then(setStorage);
+  }, []);
+
+  useEffect(() => {
+    const prefetch = () => window.setTimeout(() => void loadSheet(), PREFETCH_AFTER_LOAD_MS);
+    if (document.readyState === 'complete') {
+      const id = prefetch();
+      return () => window.clearTimeout(id);
+    }
+    window.addEventListener('load', prefetch, { once: true });
+    return () => window.removeEventListener('load', prefetch);
   }, []);
 
   const iosNudge = isIOS() && !isStandalone();
@@ -85,7 +107,7 @@ export function HomeScreen() {
           ) : null}
 
           <div className="flex flex-wrap gap-2">
-            <Button variant={last ? 'secondary' : 'primary'} onClick={() => setCreating(true)}>
+            <Button variant={last ? 'secondary' : 'primary'} onClick={() => openSheet(true)}>
               <PlusIcon width={18} height={18} />
               {t('home.newProject')}
             </Button>
@@ -128,7 +150,11 @@ export function HomeScreen() {
           </section>
         </div>
       </main>
-      <NewProjectSheet open={creating} onOpenChange={setCreating} />
+      {sheetWanted ? (
+        <Suspense fallback={null}>
+          <NewProjectSheet open={creating} onOpenChange={openSheet} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

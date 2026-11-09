@@ -1,6 +1,5 @@
 import { createBrowserRouter } from 'react-router';
 import { HomeScreen } from '../features/home/HomeScreen';
-import { ProjectsScreen } from '../features/projects/ProjectsScreen';
 import { RootLayout, RouteError } from './RootLayout';
 
 /**
@@ -10,9 +9,11 @@ import { RootLayout, RouteError } from './RootLayout';
 const editorRoute = () =>
   import('../features/editor/EditorScreen').then((m) => ({ Component: m.EditorRoute }));
 const problemsRoute = () =>
-  import('../features/problems/routes').then((m) => ({ Component: m.ProblemsListRoute }));
+  import('../features/problems/listRoute').then((m) => ({ Component: m.ProblemsListRoute }));
 const problemRoute = () =>
   import('../features/problems/routes').then((m) => ({ Component: m.ProblemRoute }));
+const projectsRoute = () =>
+  import('../features/projects/ProjectsScreen').then((m) => ({ Component: m.ProjectsScreen }));
 const settingsRoute = () =>
   import('../features/settings/SettingsScreen').then((m) => ({ Component: m.SettingsRoute }));
 const legal = (name: 'PrivacyRoute' | 'TermsRoute') => () =>
@@ -28,7 +29,7 @@ export const router = createBrowserRouter([
     hydrateFallbackElement: <div className="app-shell bg-bg" />,
     children: [
       { index: true, element: <HomeScreen /> },
-      { path: 'projects', element: <ProjectsScreen /> },
+      { path: 'projects', lazy: projectsRoute },
       { path: 'projects/:projectId', lazy: editorRoute },
       { path: 'projects/:projectId/files/:fileId', lazy: editorRoute },
       { path: 'problems', lazy: problemsRoute },

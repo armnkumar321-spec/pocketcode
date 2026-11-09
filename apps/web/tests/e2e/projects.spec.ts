@@ -111,3 +111,18 @@ test('projects list: rename, delete with undo, continue from home', async ({ pag
   await press(page, page.getByTestId('continue'));
   await expect(editor(page)).toContainText('// alpha');
 });
+
+test('the New project sheet opens with a default name, from Home and from Projects', async ({
+  page,
+}) => {
+  for (const path of ['/', '/projects']) {
+    await page.goto(path);
+    await page
+      .getByRole('button', { name: /New project|Create your first project/ })
+      .first()
+      .click();
+    await expect(page.getByLabel('Project name')).toHaveValue('My project');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByLabel('Project name')).toBeHidden();
+  }
+});

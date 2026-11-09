@@ -21,13 +21,16 @@ export function NewProjectSheet({
   const [languageId, setLanguageId] = useState<LanguageId>('cpp17');
   const [error, setError] = useState<RepoError | null>(null);
 
-  const change = (next: boolean) => {
-    if (next) {
+  // Fresh form each time it opens, also when it mounts already open (Home loads it lazily).
+  // Adjusted during render when `open` changes (React's pattern for state that follows a prop).
+  const [shownOpen, setShownOpen] = useState(false);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) {
       setName(t('projects.defaultName'));
       setError(null);
     }
-    onOpenChange(next);
-  };
+  }
 
   const submit = async () => {
     const res = await projectsRepo.create({ name, languageId });
@@ -42,7 +45,7 @@ export function NewProjectSheet({
   return (
     <FormSheet
       open={open}
-      onOpenChange={change}
+      onOpenChange={onOpenChange}
       title={t('projects.new')}
       submitLabel={t('common.create')}
       onSubmit={() => void submit()}
