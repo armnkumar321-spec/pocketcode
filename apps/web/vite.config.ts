@@ -1,18 +1,18 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 import { securityHeaders } from './headers.config';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   plugins: [
     react(),
     tailwindcss(),
-    securityHeaders(),
+    securityHeaders({ sentryDsn: loadEnv(mode, process.cwd(), 'VITE_').VITE_SENTRY_DSN }),
     VitePWA({
       // Never reload silently: a waiting worker must not cost anyone a buffer (Blueprint §14).
       registerType: 'prompt',
@@ -64,4 +64,4 @@ export default defineConfig({
   // Same-origin API in dev and preview (cookies stay SameSite=Lax; production serves both from one domain).
   server: { proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:3000' } } },
   preview: { proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:3000' } } },
-});
+}));

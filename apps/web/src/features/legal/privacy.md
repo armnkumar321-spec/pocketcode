@@ -24,7 +24,8 @@ We store:
 
 ## Services we use
 
-- **Hosting** in India (Mumbai region) for the app, database and code sandbox.
+- **Hosting** in India (Mumbai region) for the app, database and code sandbox. **Cloudflare** delivers the app and passes your requests on to those servers.
+- **Error reporting (Sentry)**: when the app or our server hits an unexpected error, a report with the error message, the page or route, and the browser and app version. It never includes your code, program input or output, email, cookies or IP address. Reports are stored outside India and kept for up to 90 days.
 - **Email delivery**, only to send verification and password-reset links.
 - **Have I Been Pwned**: when you pick a password, only the first 5 characters of its SHA-1 hash are sent, to check it hasn't leaked. The password never leaves our server.
 

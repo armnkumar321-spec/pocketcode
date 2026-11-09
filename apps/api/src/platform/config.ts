@@ -64,6 +64,11 @@ const envSchema = z.object({
    * answers requests carrying it, and the client IP comes from the function. Required in production.
    */
   EDGE_PROXY_SECRET: z.string().min(32).optional(),
+  /** Error reporting (Blueprint §19). Unset = off. */
+  SENTRY_DSN: z.url().optional(),
+  SENTRY_ENVIRONMENT: z.string().optional(),
+  /** Release name for reports; the image sets it to the commit SHA. */
+  RELEASE: z.string().default('dev'),
   /** Run the results worker and sweeper inside the API process (Blueprint §19: API + result worker). */
   RESULTS_WORKER: boolString.default(true),
 });

@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CONTENT_SECURITY_POLICY } from '../../headers.config';
+import { buildCsp } from '../../headers.config';
+import { E2E_SENTRY_ORIGIN } from './sentryDsn';
 import { createProject, editor, mockProblems, mockRuns, press } from './helpers';
 
 /**
  * Launch gate (Blueprint §16): CSP and HSTS on the web app. The preview server applies the same
  * headers as the Cloudflare Pages `_headers` file, so this exercises the production policy.
  */
+
+// The e2e build reports errors (playwright.config), so its policy allows that one ingest origin.
+const CONTENT_SECURITY_POLICY = buildCsp([E2E_SENTRY_ORIGIN]);
 
 async function recordCspViolations(page: Page) {
   const seen: string[] = [];
@@ -80,5 +84,53 @@ test('nothing trips the CSP: problem statement, Code tab, verdict sheet', async 
   await expect(editor(page)).toBeVisible();
   await press(page, page.getByRole('button', { name: 'Submit' }));
   await expect(page.getByTestId('verdict-sheet').getByTestId('verdict')).toHaveText('Accepted');
+  expect(violations).toEqual([]);
+});
+
+test('error reports reach the ingest host scrubbed: no user, cookies, queries or console output', async ({
+  page,
+}) => {
+  const violations = await recordCspViolations(page);
+  const envelopes: string[] = [];
+  await page.route(`${E2E_SENTRY_ORIGIN}/**`, async (route) => {
+    envelopes.push(route.request().postData() ?? '');
+    await route.fulfill({ status: 200, body: '{}' });
+  });
+  await page.goto('/projects?token=should-not-leave');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The SDK loads when the page is idle; wait until it has replaced the early handlers.
+  await expect
+    .poll(() => page.evaluate(() => '__SENTRY__' in globalThis), { timeout: 15_000 })
+    .toBe(true);
+  await page.evaluate(() => {
+    console.log('program output: secret stdout 42');
+    document.cookie = 'pc_hint=cookie-value; path=/';
+    setTimeout(() => {
+      throw new Error('e2e crash');
+    });
+  });
+  // Session updates may arrive first; wait for the envelope that carries the crash.
+  await expect
+    .poll(() => envelopes.some((e) => e.includes('e2e crash')), { timeout: 15_000 })
+    .toBe(true);
+
+  const all = envelopes.join('\n');
+  expect(all).toContain('e2e crash');
+  const event = all
+    .split('\n')
+    .map((line) => {
+      try {
+        return JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    })
+    .find((o) => o && 'exception' in o) as Record<string, unknown>;
+  expect(event).toBeTruthy();
+  expect(event.user).toBeUndefined();
+  expect((event.request as { url: string }).url).toMatch(/\/projects$/);
+  expect(all).not.toContain('should-not-leave');
+  expect(all).not.toContain('cookie-value');
+  expect(all).not.toContain('secret stdout');
   expect(violations).toEqual([]);
 });

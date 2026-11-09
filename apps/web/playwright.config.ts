@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_SENTRY_DSN } from './tests/e2e/sentryDsn';
 
 const PORT = 4173;
 
@@ -31,5 +32,8 @@ export default defineConfig({
     // Never reuse: a leftover preview server would serve a stale build.
     reuseExistingServer: false,
     timeout: 120_000,
+    // Error reporting is on in the e2e build, so every test runs with it (and its CSP origin);
+    // security.spec intercepts what it would send. The host does not exist, so nothing leaves.
+    env: { VITE_SENTRY_DSN: E2E_SENTRY_DSN },
   },
 });

@@ -1,0 +1,36 @@
+# Uptime check every 10 minutes (Blueprint §19 monitoring). A failed run emails the repository's
+# watchers. GitHub may delay scheduled runs; for paging use an external monitor on the same URLs
+# (docs/runbooks/monitoring.md).
+#
+# Repository variable UPTIME_TARGETS: space-separated "app-url,origin-url" pairs, e.g.
+#   https://pocketcode.example,https://origin.pocketcode.example
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: vars.UPTIME_TARGETS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: App, API through the edge, and origin readiness
+        env:
+          TARGETS: ${{ vars.UPTIME_TARGETS }}
+        run: |
+          fail=0
+          for pair in $TARGETS; do
+            app=${pair%%,*}; origin=${pair#*,}
+            for url in "$app/" "$app/api/v1/languages" "$origin/ready"; do
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$url" || echo 000)
+              echo "$code $url"
+              [ "$code" = 200 ] || fail=1
+            done
+          done
+          exit $fail

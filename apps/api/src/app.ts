@@ -22,6 +22,7 @@ import { syncRoutes } from './modules/sync/routes';
 import { userRoutes } from './modules/users/routes';
 import { registerClientIp } from './platform/clientIp';
 import { registerCsrfGuard } from './platform/csrf';
+import { serializeError } from './platform/errorRedaction';
 import { registerErrorHandling } from './platform/errors';
 import { registerSessions } from './platform/session';
 
@@ -36,10 +37,19 @@ export async function buildApp(
 ): Promise<FastifyInstance> {
   const { config } = deps;
   const app = Fastify({
-    logger: opts.logger ?? {
-      level: config.LOG_LEVEL,
-      redact: ['req.headers.cookie', 'req.headers.authorization'],
-    },
+    // `opts.logger` (tests) may add a stream or level; the redaction rules always apply.
+    logger:
+      opts.logger === false
+        ? false
+        : {
+            level: config.LOG_LEVEL,
+            redact: ['req.headers.cookie', 'req.headers.authorization'],
+            // Database errors carry user data in params/detail (platform/errorRedaction.ts).
+            serializers: {
+              err: (e) => serializeError(e) as { type: string; message: string; stack: string },
+            },
+            ...(typeof opts.logger === 'object' ? opts.logger : {}),
+          },
     trustProxy: config.TRUST_PROXY,
     bodyLimit: BODY_LIMIT,
     // Fastify's request logs carry method/url/status only; bodies (user code) are never logged.
@@ -49,7 +59,7 @@ export async function buildApp(
   // JSON-only bodies (CSRF defence, Blueprint §15): no text/plain or form parsers.
   app.removeContentTypeParser('text/plain');
 
-  registerErrorHandling(app);
+  registerErrorHandling(app, deps.reporter);
   // The page CSP comes from the web host (apps/web/headers.config.ts). The API serves JSON only, so
   // in production its own responses get a deny-everything policy. Outside production it is off,
   // because the Swagger UI at /api/v1/docs needs inline scripts.

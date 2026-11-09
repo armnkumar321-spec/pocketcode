@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { Link, Outlet, useMatch, useRouteError } from 'react-router';
+import { isRouteErrorResponse, Link, Outlet, useMatch, useRouteError } from 'react-router';
 import { UpdatePrompt } from '../features/pwa/UpdatePrompt';
+import { reportError } from '../lib/errorReporting';
 import { syncIOSFocusZoom } from '../lib/iosViewport';
 import { MQ, useMediaQuery } from '../lib/media';
 import { applyTheme, watchSystemTheme } from '../lib/theme';
@@ -47,6 +48,10 @@ export function RootLayout() {
 export function RouteError() {
   const error = useRouteError();
   const t = useT();
+  // Crashes are reported; "not found" route responses are not errors.
+  useEffect(() => {
+    if (!isRouteErrorResponse(error)) reportError(error);
+  }, [error]);
   return (
     <div className="app-shell bg-bg text-fg">
       <EmptyState

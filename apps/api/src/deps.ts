@@ -2,6 +2,7 @@ import type { Queue } from 'bullmq';
 import type { RunJob, SubmitJob } from '@pocketcode/shared';
 import type { Db } from './db/client';
 import type { Config } from './platform/config';
+import type { ErrorReporter } from './platform/errorReporter';
 import type { Mailer } from './platform/mailer';
 import type { Redis } from './platform/redis';
 
@@ -13,4 +14,6 @@ export interface Deps {
   mailer: Mailer;
   runQueue: Queue<RunJob>;
   submitQueue: Queue<SubmitJob>;
+  /** Unexpected errors (5xx, background jobs). A no-op unless SENTRY_DSN is set. */
+  reporter: ErrorReporter;
 }

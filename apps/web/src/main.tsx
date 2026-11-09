@@ -6,9 +6,11 @@ import { boot } from './app/boot';
 import { router } from './app/router';
 import { captureInstallPrompt } from './features/pwa/installPrompt';
 import { translate } from './i18n';
+import { startErrorReporting } from './lib/errorReporting';
 import { trackVisualViewport } from './lib/visualViewport';
 import './styles.css';
 
+startErrorReporting();
 trackVisualViewport();
 captureInstallPrompt();
 

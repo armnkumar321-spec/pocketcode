@@ -1,9 +1,10 @@
-import type { FastifyError, FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyRequest } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   isResponseSerializationError,
 } from 'fastify-type-provider-zod';
 import type { ErrorCode, ErrorResponse } from '@pocketcode/shared/api';
+import type { ErrorReporter } from './errorReporter';
 
 export class AppError extends Error {
   constructor(
@@ -46,7 +47,14 @@ const body = (code: ErrorCode, message: string, details?: unknown): ErrorRespons
 });
 
 /** One error shape everywhere (Blueprint §9). Internal details never leave the server. */
-export function registerErrorHandling(app: FastifyInstance): void {
+export function registerErrorHandling(app: FastifyInstance, reporter: ErrorReporter): void {
+  // Route pattern and request id only: the URL can carry tokens, the body carries user code.
+  const report = (err: unknown, request: FastifyRequest) =>
+    reporter.capture(err, {
+      route: request.routeOptions.url,
+      method: request.method,
+      requestId: request.id,
+    });
   app.setErrorHandler((err: FastifyError | AppError, request, reply) => {
     if (err instanceof AppError) {
       return reply.status(err.statusCode).send(body(err.code, err.message, err.details));
@@ -62,6 +70,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
     }
     if (isResponseSerializationError(err)) {
       request.log.error({ err }, 'response did not match its schema');
+      report(err, request);
       return reply.status(500).send(body('INTERNAL', 'Something went wrong'));
     }
     const status = err.statusCode ?? 500;
@@ -74,6 +83,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
       return reply.status(400).send(body('VALIDATION_FAILED', 'Request is invalid'));
     if (status === 404) return reply.status(404).send(body('NOT_FOUND', 'Not found'));
     request.log.error({ err }, 'unhandled error');
+    report(err, request);
     return reply.status(500).send(body('INTERNAL', 'Something went wrong'));
   });
 

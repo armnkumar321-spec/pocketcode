@@ -15,23 +15,39 @@ import type { Plugin } from 'vite';
  * Styles allow 'unsafe-inline' because CodeMirror (style-mod) and Vaul inject <style> elements at
  * runtime, and a static host cannot hand out nonces. Style injection cannot run script, so the XSS
  * protection that matters (script-src) stays strict.
- * The API is same-origin (/api), so connect-src is 'self'. Add Sentry's ingest host here when
- * Sentry is enabled.
+ * The API is same-origin (/api), so connect-src is 'self', plus Sentry's ingest origin when the
+ * build sets VITE_SENTRY_DSN.
  */
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+export function buildCsp(connectExtra: string[] = []): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    ['connect-src', "'self'", ...connectExtra].join(' '),
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+/** The policy without error reporting (dev builds, e2e). */
+export const CONTENT_SECURITY_POLICY = buildCsp();
+
+/** The Sentry ingest origin from a DSN (https://key@o1.ingest.sentry.io/2 → https://o1.ingest.sentry.io). */
+export function sentryOrigin(dsn: string | undefined): string | null {
+  if (!dsn) return null;
+  try {
+    const u = new URL(dsn);
+    return u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface HeaderRule {
   /** Cloudflare Pages path pattern: exact, or ending in `*`. */
@@ -39,26 +55,30 @@ export interface HeaderRule {
   headers: Record<string, string>;
 }
 
-export const HEADER_RULES: HeaderRule[] = [
-  {
-    path: '/*',
-    headers: {
-      'Content-Security-Policy': CONTENT_SECURITY_POLICY,
-      // Two years. Not `preload`: that list is hard to leave, so it is a separate decision.
-      'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'strict-origin-when-cross-origin',
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Permissions-Policy':
-        'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()',
+export function headerRules(csp: string = CONTENT_SECURITY_POLICY): HeaderRule[] {
+  return [
+    {
+      path: '/*',
+      headers: {
+        'Content-Security-Policy': csp,
+        // Two years. Not `preload`: that list is hard to leave, so it is a separate decision.
+        'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Permissions-Policy':
+          'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()',
+      },
     },
-  },
-  // Hashed file names never change content.
-  { path: '/assets/*', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } },
-  // The service worker must be revalidated, or an update can be stuck behind the HTTP cache.
-  { path: '/sw.js', headers: { 'Cache-Control': 'no-cache' } },
-];
+    // Hashed file names never change content.
+    { path: '/assets/*', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } },
+    // The service worker must be revalidated, or an update can be stuck behind the HTTP cache.
+    { path: '/sw.js', headers: { 'Cache-Control': 'no-cache' } },
+  ];
+}
+
+export const HEADER_RULES: HeaderRule[] = headerRules();
 
 /** Cloudflare Pages `_headers` file text. */
 export function toHeadersFile(rules: HeaderRule[] = HEADER_RULES): string {
@@ -86,18 +106,20 @@ export function headersFor(pathname: string, rules: HeaderRule[] = HEADER_RULES)
   return out;
 }
 
-export function securityHeaders(): Plugin {
+export function securityHeaders(opts: { sentryDsn?: string | undefined } = {}): Plugin {
+  const origin = sentryOrigin(opts.sentryDsn);
+  const rules = headerRules(buildCsp(origin ? [origin] : []));
   return {
     name: 'pocketcode-security-headers',
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: '_headers', source: toHeadersFile() });
+      this.emitFile({ type: 'asset', fileName: '_headers', source: toHeadersFile(rules) });
     },
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '/').split('?')[0]!;
         // /api is the API's own response (proxied); it sets its own headers.
         if (!pathname.startsWith('/api/')) {
-          for (const [k, v] of Object.entries(headersFor(pathname))) res.setHeader(k, v);
+          for (const [k, v] of Object.entries(headersFor(pathname, rules))) res.setHeader(k, v);
         }
         next();
       });

@@ -4,6 +4,7 @@ import { createDb } from './db/client';
 import type { Deps } from './deps';
 import type { Config } from './platform/config';
 import { MemoryMailer, ResendMailer, type Mailer } from './platform/mailer';
+import { noopReporter } from './platform/errorReporter';
 import { createRedis } from './platform/redis';
 
 /** Real dependencies for a process; `close()` releases every connection. */
@@ -43,6 +44,7 @@ export function createRuntime(config: Config, mailer?: Mailer) {
         : new MemoryMailer()),
     runQueue,
     submitQueue,
+    reporter: noopReporter,
   };
   return {
     deps,

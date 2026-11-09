@@ -4,6 +4,7 @@ import { afterAll, inject } from 'vitest';
 import { buildApp } from '../src/app';
 import { syncLanguages } from '../src/modules/execution/languages';
 import { loadConfig } from '../src/platform/config';
+import type { ErrorReporter } from '../src/platform/errorReporter';
 import { MemoryMailer } from '../src/platform/mailer';
 import { createRuntime } from '../src/runtime';
 
@@ -13,7 +14,10 @@ export const ORIGIN = 'http://localhost:5173';
  * A full app on the shared test containers. Each test file gets its own Redis key prefix so
  * rate limits, quotas and queues never leak between files.
  */
-export async function setupApp(env: Record<string, string> = {}) {
+export async function setupApp(
+  env: Record<string, string> = {},
+  opts: { reporter?: ErrorReporter } = {},
+) {
   const mailer = new MemoryMailer();
   const config = loadConfig({
     ...process.env,
@@ -28,6 +32,7 @@ export async function setupApp(env: Record<string, string> = {}) {
     ...env,
   });
   const runtime = createRuntime(config, mailer);
+  if (opts.reporter) runtime.deps.reporter = opts.reporter;
   await syncLanguages(runtime.deps.db);
   const app = await buildApp(runtime.deps, { logger: false });
   afterAll(async () => {

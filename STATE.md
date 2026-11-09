@@ -1,6 +1,6 @@
 # PocketCode: STATE
 
-_Last updated: 2026-11-07 (session 4, Stage 5 hardening)_
+_Last updated: 2026-11-09 (session 5, monitoring)_
 
 ## Current stage
 
@@ -18,8 +18,18 @@ Launch gate (Blueprint §16) and Stage 5 list:
 - [x] **Account export** (Settings → Account → Download my data).
 - [x] **Server tombstone purge after 30 days** (makes the policy's retention true).
 - [ ] Accessibility pass (WCAG 2.2 AA) beyond axe; LCP < 2.5 s on throttled 4G.
-- [~] **Deployment setup built (session 4), not yet deployed:** Dockerfiles, compose for both VMs, least-privilege DB roles, Pages `/api` Function (ADR 0003), CI deploy (staging on merge, approval to promote), smoke checks, runbooks. Needs accounts/VMs/domain from you. Sentry/Grafana still to do.
+- [~] **Deployment and monitoring built (sessions 4–5), not yet deployed:** Dockerfiles, compose for both VMs, least-privilege DB roles, Pages `/api` Function (ADR 0003), CI deploy (staging on merge, approval to promote), smoke checks, runbooks. Needs accounts/VMs/domain from you. Sentry (off until DSN) and an uptime workflow are in; Grafana dashboards optional.
 - [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
+
+## Stage 5 monitoring (session 5, 2026-11-09)
+
+- **Sentry 11.9.0, off unless a DSN is set.** Web: `lib/errorReporting.ts` (shell, tiny) loads `lib/sentry.ts` lazily after idle (30 KB gz chunk, shell +0.3 KB only with a DSN); early errors are kept and sent once loaded; route crashes are reported, "not found" is not. The build adds the DSN's ingest origin to `connect-src`, nothing else. API: `platform/errorReporter.ts` (`deps.reporter`, no-op by default) reports 5xx (route pattern, method, request id), results-worker failures, sweeper/purge failures and boot crashes. Release = commit SHA (Docker build arg, `VITE_RELEASE`).
+- **Privacy:** Sentry 11 collects request bodies, queue job args and local variables by default. All off via `PRIVATE_DATA_COLLECTION`; server uses `defaultIntegrations: false` with an explicit list; `scrubEvent` / `scrubBreadcrumb` (shared) drop user, extra, request data, queries, console breadcrumbs.
+- **Execution VM has no internet**, so no Sentry there: the API reports runs ending `internal_error`, submissions judged `IE`, and runs that never got a result.
+- **Privacy bug fixed (existing, logs):** Drizzle's error message contains `params: <values>` (file content, stdin, emails) and Postgres errors carry values in `detail`/`where`. These went into server logs through pino's `{ err }`. Now `serializeError` (logger) and `redactError` (reports) keep SQL, code and stack and drop the values. Test fails without it.
+- **Uptime:** `.github/workflows/uptime.yml` (every 10 min, `UPTIME_TARGETS`); runbook `docs/runbooks/monitoring.md` with alerts and first checks. Privacy policy now lists Cloudflare and Sentry.
+- **Verified:** shared 22, web 70, API 68, exec-adapter 63, e2e 84 (the whole suite runs with reporting on; a new test intercepts the browser envelope and checks no user, cookie, query or console output, and fails without the scrubber), real Sentry Node client against a local ingest (one event, no source/cookie/query/email/IP), API image reports a boot crash with release and environment; actionlint clean; shell 193.6 KB. API image is now 537 MB (Sentry's OpenTelemetry deps).
+- **Not verified:** a real Sentry project (needs your account).
 
 ## Stage 5 deploy setup (session 4, 2026-11-07, second half)
 
@@ -276,7 +286,7 @@ Open `http://<LAN-IP>:5173`. See HANDOFF; the API's `APP_ORIGINS` must include t
 ## Next steps
 
 1. Your phone check of Stage 4 (list above), plus Settings → Account → Download my data / Delete account.
-2. **Needs you, to deploy:** a domain; Cloudflare account (Pages project, Tunnel); managed Postgres in Mumbai with PITR; an x86 API VM (2 vCPU / 4 GB) and the Judge0 VM (4 vCPU / 8 GB, cgroup v1); Resend key; GitHub environments and secrets (`docs/runbooks/deploy.md`). Then first staging deploy with `SKIP_EXEC=1`, the restore drill on the managed DB, and the cookie check in devtools.
-3. Monitoring: Sentry (web + API) behind env vars, its ingest host in `connect-src` (`apps/web/headers.config.ts`); uptime check on `/ready` through the tunnel; incident runbook.
-4. Accessibility pass beyond axe (WCAG 2.2 AA) and Lighthouse CI for LCP < 2.5 s on throttled 4G.
+2. **Needs you, to deploy:** domain; Cloudflare (Pages, Tunnel); managed Postgres in Mumbai with PITR; API VM and Judge0 VM (x86); Resend key; Sentry org (two projects); GitHub environments, secrets and variables (`docs/runbooks/deploy.md`, `monitoring.md`). Then first staging deploy with `SKIP_EXEC=1`, restore drill on the managed DB, cookie check in devtools.
+3. Accessibility pass beyond axe (WCAG 2.2 AA: focus order, 24 px targets, reduced motion, screen-reader names and live regions) and Lighthouse CI for LCP < 2.5 s on throttled 4G.
+4. Error and empty states review (Stage 5 list): offline, API down (502 from the edge), quota and rate-limit messages.
 5. Judge0 sign-off on the VM (egress test, golden/abuse with `EXECUTION_PROVIDER=judge0`, k6), and fill the operator and grievance officer in the privacy policy.

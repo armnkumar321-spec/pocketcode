@@ -22,7 +22,9 @@ RUN pnpm deploy --legacy --filter @pocketcode/api --prod /out \
  && rm -rf /out/test /out/vitest.config.ts
 
 FROM ${NODE_IMAGE}
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+# The commit SHA, so error reports name the release (CI passes it).
+ARG RELEASE=dev
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 RELEASE=${RELEASE}
 WORKDIR /app
 COPY --from=build --chown=node:node /out ./
 COPY --chmod=755 apps/api/docker-entrypoint.sh /usr/local/bin/entrypoint

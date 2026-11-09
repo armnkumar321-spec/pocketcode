@@ -43,6 +43,7 @@ jobs:
           context: .
           file: apps/api/Dockerfile
           platforms: linux/amd64
+          build-args: RELEASE=${{ steps.meta.outputs.tag }}
           push: true
           tags: ghcr.io/${{ steps.meta.outputs.owner }}/pocketcode-api:${{ steps.meta.outputs.tag }}
           cache-from: type=gha,scope=api
@@ -62,7 +63,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # One web build for staging and production. Error reporting is on when the repository
+      # variable SENTRY_DSN_WEB is set; the build adds its ingest host to the CSP.
       - run: pnpm --filter @pocketcode/web build
+        env:
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN_WEB }}
+          VITE_RELEASE: ${{ steps.meta.outputs.tag }}
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist

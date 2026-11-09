@@ -22,6 +22,27 @@ const ownerOf = (row: { userId: string | null; guestKey: string | null }) =>
   row.userId ? `u:${row.userId}` : `g:${row.guestKey}`;
 
 /**
+ * The execution VM cannot reach Sentry (no outbound internet, infra/judge0), so the API reports
+ * its failures: a run that ended in internal_error or a submission judged IE means the execution
+ * tier broke after retries. Ids and provider only; details stay in the exec-adapter's own logs.
+ */
+export function executionFailure(
+  msg: RunResultJob,
+): { message: string; context: { task: string; id: string; provider: string } } | null {
+  if (msg.type === 'completed' && msg.result.outcome === 'internal_error')
+    return {
+      message: 'Run ended in internal_error',
+      context: { task: 'exec-run', id: msg.executionId, provider: msg.provider },
+    };
+  if (msg.type === 'submission-completed' && msg.outcome.verdict === 'IE')
+    return {
+      message: 'Submission judged IE (internal error)',
+      context: { task: 'exec-submission', id: msg.submissionId, provider: msg.provider },
+    };
+  return null;
+}
+
+/**
  * Applies any message from the exec-adapter. Idempotent: a completed run or submission is
  * never overwritten by a late duplicate.
  */
