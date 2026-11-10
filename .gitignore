@@ -15,3 +15,11 @@ content/problems/*/tests/
 
 # Real deploy secrets (examples are committed).
 infra/deploy/**/*.env
+
+# Test APK wrapper (apps/mobile): machine-specific config and built APKs.
+apps/mobile/www/config.js
+apps/mobile/*.apk
+
+# Personal documents kept in this folder (not part of the project).
+Aman_Kumar_*.pdf
+Aman_Kumar_*.xlsx

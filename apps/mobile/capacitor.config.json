@@ -1,0 +1,13 @@
+{
+  "appId": "dev.pocketcode.test",
+  "appName": "PocketCode Test",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

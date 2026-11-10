@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/coverage',
       '**/playwright-report',
       '**/test-results',
+      'apps/mobile/android',
     ],
   },
   js.configs.recommended,
@@ -20,6 +21,15 @@ export default tseslint.config(
   {
     files: ['apps/web/public/**/*.js'],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    // The test APK's launcher page runs in the Android WebView.
+    files: ['apps/mobile/www/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['apps/mobile/*.mjs'],
+    languageOptions: { globals: globals.node },
   },
   {
     // k6 scripts run in k6's own JS runtime.

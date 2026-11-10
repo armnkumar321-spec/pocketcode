@@ -21,6 +21,12 @@ Launch gate (Blueprint §16) and Stage 5 list:
 - [~] **Deployment and monitoring built (sessions 4–5), not yet deployed:** Dockerfiles, compose for both VMs, least-privilege DB roles, Pages `/api` Function (ADR 0003), CI deploy (staging on merge, approval to promote), smoke checks, runbooks. Needs accounts/VMs/domain from you. Sentry (off until DSN) and an uptime workflow are in; Grafana dashboards optional.
 - [ ] Optional behind flags: AI hints, Google sign-in, bookmarks.
 
+## Test APK (session 5, 2026-11-10)
+
+- `apps/mobile`: Capacitor 8.5.3 Android wrapper (debug-signed, `dev.pocketcode.test`) for phone testing before deploy. A launcher page remembers the server address (default: the Mac's Wi-Fi IP, port 4173), checks it is reachable, and opens it; Android Back goes back in the app. Not a Blueprint deviation: the product stays a PWA.
+- Verified on the Android 16 emulator: launcher → app, C++ run with input → `42` through the Mac's sandbox, problems from the API, Back, data kept across restarts.
+- Fixed my own mistake: commit 24a1900 had swept two personal files (`Aman_Kumar_*.pdf/.xlsx`) into the repo via `git add -A`. Never pushed (no remote); amended out (now 06f8790), files untouched on disk and now git-ignored.
+
 ## Stage 5 error and empty states (session 5, 2026-11-09)
 
 - **Errors in the app's own words (en/hi):** `lib/errorMessage.ts` maps code + stable `details.reason` (new `ERROR_REASONS` in shared: concurrent, guest_hourly, guest_daily, daily, lockout, source, stdin, file) to localized text. No screen shows the server's English message any more.

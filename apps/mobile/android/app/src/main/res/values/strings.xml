@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PocketCode Test</string>
+    <string name="title_activity_main">PocketCode Test</string>
+    <string name="package_name">dev.pocketcode.test</string>
+    <string name="custom_url_scheme">dev.pocketcode.test</string>
+</resources>

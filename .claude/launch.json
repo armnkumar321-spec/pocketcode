@@ -31,6 +31,15 @@
         "--strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "web-lan",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "pnpm --filter @pocketcode/web build && pnpm --filter @pocketcode/web exec vite preview --host --port 4173 --strictPort"
+      ],
+      "port": 4173
     }
   ]
 }

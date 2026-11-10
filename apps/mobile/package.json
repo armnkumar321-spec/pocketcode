@@ -1,0 +1,19 @@
+{
+  "name": "@pocketcode/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test-only Android wrapper: opens a PocketCode server (the Mac's preview over Wi-Fi, or a tunnel) in a full-screen WebView.",
+  "scripts": {
+    "config": "node scripts-write-config.mjs",
+    "sync": "node scripts-write-config.mjs && cap sync android",
+    "apk": "node scripts-write-config.mjs && cap sync android && cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../PocketCode-test.apk"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/core": "8.5.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3"
+  }
+}
